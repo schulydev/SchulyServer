@@ -12,7 +12,8 @@ namespace Schuly.API.Controllers
     /// <summary>The signed-in user's side of the MCP server: the consent decision, connected apps and API keys. Uses the normal web session, never an MCP token.</summary>
     [ApiController]
     [Route("api/mcp")]
-    [Authorize]
+    // Signed-in web session only: an API key (or MCP token) must never be able to create keys or change what a connection may do.
+    [Authorize(AuthenticationSchemes = Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme)]
     [HttpLogging(HttpLoggingFields.None)]
     public class McpController(IMediator mediator) : ControllerBase
     {

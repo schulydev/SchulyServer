@@ -1,4 +1,6 @@
 using Mediator;
+using Schuly.API.ApiKeys;
+using Schuly.Domain.Mcp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Schuly.Application.Commands.Absence;
@@ -13,6 +15,7 @@ namespace Schuly.API.Controllers
     public class AbsencesController(IMediator mediator) : ControllerBase
     {
         [HttpGet]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(List<AbsenceDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetAbsences(CancellationToken cancellationToken)
@@ -22,6 +25,7 @@ namespace Schuly.API.Controllers
         }
 
         [HttpGet("search")]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(AbsenceDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetAbsence([FromQuery] Guid absenceId, CancellationToken cancellationToken)
@@ -31,6 +35,7 @@ namespace Schuly.API.Controllers
         }
 
         [HttpPost]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.ReadWrite)]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> CreateAbsence([FromBody] CreateAbsenceCommand command, CancellationToken cancellationToken)
@@ -40,6 +45,7 @@ namespace Schuly.API.Controllers
         }
 
         [HttpPut]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.ReadWrite)]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> UpdateAbsence([FromBody] UpdateAbsenceCommand command, CancellationToken cancellationToken)

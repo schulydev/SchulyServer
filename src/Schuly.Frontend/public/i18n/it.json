@@ -1306,7 +1306,7 @@
       "namePlaceholder": "Portatile, Cursor",
       "expiresLabel": "Scadenza",
       "newTitle": "La tua nuova chiave API",
-      "newHint": "Copiala ora e conservala al sicuro.",
+      "newHint": "Copiala ora e conservala al sicuro. Funziona per l'API REST e per MCP.",
       "newWarning": "Questa chiave non verrà più mostrata. Se la perdi, revocala e creane una nuova.",
       "copied": "Ho copiato la chiave",
       "loadFailed": "Impossibile caricare le chiavi API.",

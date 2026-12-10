@@ -1,11 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Schuly.Domain.Mcp;
+using Schuly.Infrastructure.Services;
 
 namespace Schuly.Infrastructure.Mcp
 {
     /// <summary>User-created keys for MCP clients without OAuth. The plaintext exists only in the response that creates it.</summary>
-    public class McpApiKeyService(SchulyDbContext db, McpOAuthService oauth, IOptions<McpOAuthOptions> options, TimeProvider time)
+    public class McpApiKeyService(SchulyDbContext db, McpOAuthService oauth, IOptions<McpOAuthOptions> options, TimeProvider time, IApiKeyCreatedNotifier? notifier = null)
     {
         public const int MaxNameLength = 100;
         private const int DisplayPrefixLength = 15;
@@ -38,7 +39,24 @@ namespace Schuly.Infrastructure.Mcp
             };
             db.McpApiKeys.Add(key);
             await db.SaveChangesAsync(ct);
+            await NotifyAsync(applicationUserId, key, ct);
             return (new CreatedMcpApiKey(Summary(key), secret), null);
+        }
+
+        /// <summary>Best effort: a mail that cannot be sent must not fail the creation, and only the user's own address and the key's name ever leave here.</summary>
+        private async Task NotifyAsync(Guid applicationUserId, McpApiKey key, CancellationToken ct)
+        {
+            if (notifier is null)
+                return;
+            try
+            {
+                var email = await db.ApplicationUsers.AsNoTracking().Where(u => u.Id == applicationUserId).Select(u => u.Email).SingleOrDefaultAsync(ct);
+                if (!string.IsNullOrWhiteSpace(email))
+                    await notifier.SendAsync(email, key.Name, key.ExpiresAt, ct);
+            }
+            catch (Exception)
+            {
+            }
         }
 
         public async Task<List<McpApiKeySummary>> ListAsync(Guid applicationUserId, CancellationToken ct = default)
@@ -72,7 +90,7 @@ namespace Schuly.Infrastructure.Mcp
 
         public async Task<McpCaller?> ValidateAsync(string secret, CancellationToken ct = default)
         {
-            if (!secret.StartsWith(McpSecrets.ApiKeyPrefix, StringComparison.Ordinal))
+            if (!McpSecrets.IsApiKey(secret))
                 return null;
 
             var hash = McpSecrets.Hash(secret);

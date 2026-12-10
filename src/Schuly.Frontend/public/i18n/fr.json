@@ -1306,7 +1306,7 @@
       "namePlaceholder": "Portable, Cursor",
       "expiresLabel": "Expiration",
       "newTitle": "Ta nouvelle clé API",
-      "newHint": "Copie-la maintenant et garde-la en lieu sûr.",
+      "newHint": "Copie-la maintenant et garde-la en lieu sûr. Elle fonctionne pour l'API REST et pour MCP.",
       "newWarning": "Cette clé ne sera plus affichée. Si tu la perds, révoque-la et crées-en une nouvelle.",
       "copied": "J'ai copié la clé",
       "loadFailed": "Impossible de charger tes clés API.",

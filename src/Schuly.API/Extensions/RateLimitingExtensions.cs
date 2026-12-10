@@ -38,6 +38,10 @@ namespace Schuly.API.Extensions
                 AddLinkPolicy(options, AccountRateLimits.Delete, 5, TimeSpan.FromMinutes(15));
                 var perUser = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 {
+                    // API-key requests are counted by the KeyLimiter (per key) and stay out of the user's own bucket.
+                    if (context.User.HasClaim(ApiKeys.ApiKeyAuthenticationHandler.AuthClaim, ApiKeys.ApiKeyAuthenticationHandler.AuthKind))
+                        return RateLimitPartition.GetNoLimiter("api-key");
+
                     var subject = context.User.Identity?.IsAuthenticated == true
                         ? context.User.FindFirst("sub")?.Value ?? context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                         : null;
@@ -51,7 +55,7 @@ namespace Schuly.API.Extensions
                         _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1) });
                 });
 
-                options.GlobalLimiter = PartitionedRateLimiter.CreateChained(perUser, LinkIpLimiter(), AnonymousLoginIpLimiter());
+                options.GlobalLimiter = PartitionedRateLimiter.CreateChained(perUser, ApiKeys.ApiKeyExtensions.KeyLimiter(), LinkIpLimiter(), AnonymousLoginIpLimiter());
             });
 
             return services;

@@ -1,4 +1,6 @@
 using Mediator;
+using Schuly.API.ApiKeys;
+using Schuly.Domain.Mcp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Schuly.Application.Commands.StudentDocument;
@@ -12,6 +14,7 @@ namespace Schuly.API.Controllers
     public class StudentDocumentsController(IMediator mediator) : ControllerBase
     {
         [HttpGet("api/documents")]
+        [ApiKeyAccess(McpArea.Documents, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(List<StudentDocumentDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> List(CancellationToken ct)
@@ -50,6 +53,7 @@ namespace Schuly.API.Controllers
         /// as the rest of the API.
         /// </summary>
         [HttpGet("api/documents/{documentId:guid}")]
+        [ApiKeyAccess(McpArea.Documents, McpAccessLevel.Read)]
         public async Task<IActionResult> Download(Guid documentId, CancellationToken ct)
         {
             var result = await mediator.Send(new OpenStudentDocumentQuery(documentId), ct);

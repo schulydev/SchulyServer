@@ -1,5 +1,6 @@
 using Schuly.API.SignUp;
 using Mediator;
+using Schuly.API.ApiKeys;
 using Schuly.API.Extensions;
 using Schuly.API.Helply;
 using Schuly.API.Mcp;
@@ -59,6 +60,7 @@ builder.Services.AddSchulyLinking();
 builder.Services.AddSchulyAuthentication(builder.Configuration);
 builder.Services.AddSchulyAuthorization(builder.Configuration);
 builder.Services.AddSchulyMcp(builder.Configuration);
+builder.Services.AddSchulyApiKeys();
 builder.Services.AddSchulyHelply(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSchulyExceptionHandling();
 builder.Services.AddSchulyForwardedHeaders(builder.Configuration);
@@ -94,6 +96,10 @@ if (app.Environment.IsDevelopment())
     app.UseHttpLogging();
     app.MapSchulyApiReference();
 }
+else
+{
+    app.MapSchulyPublicApiDocument();
+}
 
 app.UseSchulyMcpCors();
 app.UseMiddleware<WebTokenCookies>();
@@ -102,6 +108,7 @@ app.UseSchulyMcpGuards();
 // Partitions on the authenticated "sub" claim, so it has to run after authentication.
 app.UseRateLimiter();
 app.UseAuthorization();
+app.UseSchulyApiKeyAccess();
 app.UseMiddleware<PluginScopeMiddleware>();
 app.MapSchulyAuthEndpoints();
 app.MapControllers();

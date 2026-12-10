@@ -1306,7 +1306,7 @@
       "namePlaceholder": "Laptop, Cursor",
       "expiresLabel": "Scada",
       "newTitle": "Tia nova clav API",
-      "newHint": "Copiescha ella ussa e conserva ella en in lieu segir.",
+      "newHint": "Copiescha ella ussa e conserva ella en in lieu segir. Ella funcziuna per l'API REST e per MCP.",
       "newWarning": "Questa clav na vegn betg pli mussada. Sche ti la perdas, revoca ella e creescha ina nova.",
       "copied": "Jau hai copià la clav",
       "loadFailed": "Betg pussaivel da chargiar tias clavs API.",

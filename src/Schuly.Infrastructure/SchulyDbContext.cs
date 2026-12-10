@@ -481,6 +481,9 @@ namespace Schuly.Infrastructure
             {
                 entity.HasKey(a => a.Id);
                 entity.Property(a => a.ToolName).HasMaxLength(100).IsRequired();
+                entity.Property(a => a.Method).HasMaxLength(10);
+                entity.Property(a => a.RoutePattern).HasMaxLength(200);
+                entity.Property(a => a.Surface).HasConversion<string>().HasMaxLength(10).HasDefaultValue(McpSurface.Mcp);
                 entity.HasIndex(a => new { a.McpGrantId, a.CreatedAt });
                 entity.HasIndex(a => new { a.McpApiKeyId, a.CreatedAt });
                 entity.HasIndex(a => a.CreatedAt);

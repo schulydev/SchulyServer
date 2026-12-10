@@ -66,5 +66,5 @@ namespace Schuly.Infrastructure.Mcp
 
     public record CreatedMcpApiKey(McpApiKeySummary Key, string Secret);
 
-    public record McpActivityEntry(string ToolName, bool Allowed, DateTime At);
+    public record McpActivityEntry(string ToolName, bool Allowed, DateTime At, McpSurface Surface = McpSurface.Mcp, string? Method = null, string? RoutePattern = null, int? StatusCode = null);
 }
