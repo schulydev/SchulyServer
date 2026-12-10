@@ -41,13 +41,16 @@ namespace Schuly.API.Extensions
 
         public int PerAccountWindowMinutes { get; set; } = 15;
 
-        /// <summary>Per target across all addresses: failed sign-ins per hour before each further attempt is delayed (never refused).</summary>
+        /// <summary>Per target across all addresses: failed sign-ins per hour before each further attempt is delayed. Requests arriving inside the delay get a 429 with Retry-After, so parallel requests cannot skip it.</summary>
         public int AllAddressesFailuresPerHour { get; set; } = 30;
 
         /// <summary>The delay added per attempt over <see cref="AllAddressesFailuresPerHour"/>, up to <see cref="DelayMaxSeconds"/>.</summary>
         public int DelayStepMilliseconds { get; set; } = 1000;
 
         public int DelayMaxSeconds { get; set; } = 5;
+
+        /// <summary>Per short code challenge (second factor, step-up, e-mail code) across all addresses: failures per <see cref="PerAccountWindowMinutes"/> before a hard 429. The owner starts a new sign-in for a new challenge.</summary>
+        public int CodeFailuresPerTarget { get; set; } = 10;
 
         /// <summary>Per mail target across all addresses (register, password/forgot, email/resend-code): requests per hour before a hard 429.</summary>
         public int MailPerTargetPerHour { get; set; } = 20;

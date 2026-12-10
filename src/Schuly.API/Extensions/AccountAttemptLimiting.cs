@@ -16,6 +16,7 @@ namespace Schuly.API.Extensions
         {
             public readonly List<long> Stamps = [];
             public TimeSpan Window;
+            public long NextAllowed;
         }
 
         private readonly ConcurrentDictionary<string, Bucket> _buckets = new();
@@ -43,8 +44,12 @@ namespace Schuly.API.Extensions
             }
         }
 
-        /// <summary>Counts an attempt without ever refusing it and returns how many fall in the window, this one included.</summary>
-        public (long Stamp, int Count) Track(string key, TimeSpan window)
+        /// <summary>
+        /// Takes one attempt on a target that is slowed down rather than locked: past <paramref name="freeAttempts"/> in the window each attempt pushes the next allowed moment out by
+        /// <paramref name="step"/> per attempt over, up to <paramref name="max"/>. A request arriving before that moment is refused (null, with the wait) and counts for nothing, so parallel
+        /// requests cannot get through the delay together; the check and the reservation happen under one lock.
+        /// </summary>
+        public long? TryAdmitDelayed(string key, TimeSpan window, int freeAttempts, TimeSpan step, TimeSpan max, out TimeSpan retryAfter)
         {
             var now = time.GetUtcNow().UtcTicks;
             Sweep(now);
@@ -53,8 +58,18 @@ namespace Schuly.API.Extensions
             {
                 bucket.Window = window;
                 bucket.Stamps.RemoveAll(s => Elapsed(s, now) >= window);
+                if (bucket.NextAllowed > now)
+                {
+                    retryAfter = Elapsed(now, bucket.NextAllowed);
+                    return null;
+                }
+
                 bucket.Stamps.Add(now);
-                return (now, bucket.Stamps.Count);
+                var excess = bucket.Stamps.Count - freeAttempts;
+                if (excess > 0)
+                    bucket.NextAllowed = now + Math.Min(max.Ticks, step.Ticks * excess);
+                retryAfter = TimeSpan.Zero;
+                return now;
             }
         }
 
@@ -81,7 +96,7 @@ namespace Schuly.API.Extensions
                 lock (bucket)
                 {
                     bucket.Stamps.RemoveAll(s => Elapsed(s, now) >= bucket.Window);
-                    if (bucket.Stamps.Count == 0)
+                    if (bucket.Stamps.Count == 0 && bucket.NextAllowed <= now)
                         _buckets.TryRemove(key, out _);
                 }
             }
@@ -90,8 +105,15 @@ namespace Schuly.API.Extensions
 
     public enum SignInRouteKind
     {
-        /// <summary>Checks a guessable secret. Only failures count, a success gives the attempt back.</summary>
+        /// <summary>Checks a password or a long random token. Only failures count, a success gives the attempt back. Across addresses the target is slowed down, never locked.</summary>
         Secret,
+
+        /// <summary>
+        /// Checks a short code against a challenge (second factor, e-mail code). Like <see cref="Secret"/>, but across all addresses the target gets a hard cap too: a code is low-entropy, so many
+        /// addresses guessing in parallel must not get more tries than one. The cap is on the challenge, which Toamaisutaa mints fresh for every sign-in (a second-factor challenge when the password
+        /// is accepted, an e-mail challenge when the verification gate holds the sign-in), so the owner recovers by signing in again and an attacker's failures cannot lock the account itself.
+        /// </summary>
+        Code,
 
         /// <summary>Sends a mail. Every request counts.</summary>
         Mail,
@@ -109,11 +131,11 @@ namespace Schuly.API.Extensions
         public static readonly IReadOnlyList<SignInRoute> All =
         [
             new("/auth/login", SignInRouteKind.Secret, ["identifier"]),
-            new("/auth/2fa/verify", SignInRouteKind.Secret, ["challenge"]),
-            new("/auth/2fa/step-up/verify", SignInRouteKind.Secret, [], TargetIsSubject: true),
+            new("/auth/2fa/verify", SignInRouteKind.Code, ["challenge"]),
+            new("/auth/2fa/step-up/verify", SignInRouteKind.Code, [], TargetIsSubject: true),
             new("/auth/password/reset", SignInRouteKind.Secret, ["token"]),
             new("/auth/email/verify", SignInRouteKind.Secret, ["token"]),
-            new("/auth/email/verify-code", SignInRouteKind.Secret, ["challenge"]),
+            new("/auth/email/verify-code", SignInRouteKind.Code, ["challenge"]),
             new("/auth/external/exchange", SignInRouteKind.Secret, ["code"]),
             new("/auth/magic-link/verify", SignInRouteKind.Secret, ["token"]),
             new("/auth/register", SignInRouteKind.Mail, ["email", "userName"]),
@@ -137,7 +159,7 @@ namespace Schuly.API.Extensions
 
     /// <summary>
     /// Per-target limit on the sign-in routes, in two tiers so an attacker cannot lock the real owner out:
-    /// per (target + client address) a hard limit, and per target across all addresses a progressive delay (secret checks) or a higher hard limit (mail routes).
+    /// per (target + client address) a hard limit, and per target across all addresses a serialized progressive delay (passwords and long tokens), a hard cap (short codes and challenges) or a higher hard limit (mail routes).
     /// A request whose target cannot be read unambiguously is refused (413/400): the limiter never skips a check the handler would still act on.
     /// The refusal is the same whether or not the target exists. Runs after the rate limiter, so a flood from one address is stopped before the body is read.
     /// </summary>
@@ -191,9 +213,11 @@ namespace Schuly.API.Extensions
             }
 
             long globalStamp;
-            if (rule.Kind == SignInRouteKind.Mail)
+            if (rule.Kind is SignInRouteKind.Mail or SignInRouteKind.Code)
             {
-                if (tracker.TryReserve(globalKey, limits.MailPerTargetPerHour, hour, out retryAfter) is not { } reserved)
+                // Reserved before the request runs, so N parallel requests cannot all pass below the cap; a successful check gives its slot back.
+                var (max, span) = rule.Kind == SignInRouteKind.Mail ? (limits.MailPerTargetPerHour, hour) : (limits.CodeFailuresPerTarget, window);
+                if (tracker.TryReserve(globalKey, max, span, out retryAfter) is not { } reserved)
                 {
                     tracker.Refund(localKey, localStamp);
                     await RateLimitingExtensions.WriteRejectionAsync(context, retryAfter, context.RequestAborted);
@@ -204,23 +228,35 @@ namespace Schuly.API.Extensions
             }
             else
             {
-                var (stamp, count) = tracker.Track(globalKey, hour);
-                globalStamp = stamp;
-                var excess = count - limits.AllAddressesFailuresPerHour;
-                if (excess > 0)
-                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(Math.Max(0, limits.DelayMaxSeconds) * 1000L, excess * (long)Math.Max(0, limits.DelayStepMilliseconds))), context.RequestAborted);
+                var step = TimeSpan.FromMilliseconds(Math.Max(0, limits.DelayStepMilliseconds));
+                var max = TimeSpan.FromSeconds(Math.Max(0, limits.DelayMaxSeconds));
+                if (tracker.TryAdmitDelayed(globalKey, hour, limits.AllAddressesFailuresPerHour, step, max, out retryAfter) is not { } admitted)
+                {
+                    tracker.Refund(localKey, localStamp);
+                    await RateLimitingExtensions.WriteRejectionAsync(context, retryAfter, context.RequestAborted);
+                    return;
+                }
+
+                globalStamp = admitted;
             }
 
             await next(context);
-            if (rule.Kind == SignInRouteKind.Secret && context.Response.StatusCode < StatusCodes.Status400BadRequest)
+            if (rule.Kind != SignInRouteKind.Mail && context.Response.StatusCode < StatusCodes.Status400BadRequest)
             {
                 tracker.Refund(localKey, localStamp);
                 tracker.Refund(globalKey, globalStamp);
             }
         }
 
-        /// <summary>The normalization both the limiter and its tests use for a target value.</summary>
-        public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim().Normalize(NormalizationForm.FormKC).ToLowerInvariant())));
+        /// <summary>
+        /// The canonical form of a target value, shared by the limiter and its tests. Toamaisutaa looks accounts up by <c>Trim().ToUpperInvariant()</c> (its <c>Normalizer</c>, which also refuses
+        /// values like the long s that upper-case into another letter); the limiter starts from the same form and folds further, so every spelling that could reach one account lands in one bucket:
+        /// compatibility forms (full-width letters, ligatures), the dotted and dotless i (U+0130, U+0131) and the sharp s (U+00DF, U+1E9E). Folding more than the lookup only ever merges buckets.
+        /// </summary>
+        public static string Canonical(string value) =>
+            value.Trim().Replace('\u0130', 'I').Replace('\u0131', 'I').Replace("\u00DF", "SS").Replace("\u1E9E", "SS").Normalize(NormalizationForm.FormKC).ToUpperInvariant();
+
+        public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Canonical(value))));
 
         private static async Task<(TargetRead Read, string? Hash)> ReadTargetAsync(HttpContext context, string[] fields)
         {

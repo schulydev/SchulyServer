@@ -58,7 +58,6 @@ namespace Schuly.API.Mcp
     {
         public async Task InvokeAsync(HttpContext context, McpPublicUrls urls, IOptions<RateLimitOptions> limits)
         {
-            RequestLimitsExtensions.RaiseBodyLimit(context, limits.Value.McpMaxRequestBodyBytes);
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             if (failures.LockedFor(ip) is { } wait)
             {
@@ -77,6 +76,10 @@ namespace Schuly.API.Mcp
             // Authenticated here, ahead of the rate limiter, so it can partition by connection and user. The handler caches the result for the endpoint's policy.
             var result = await context.AuthenticateAsync(McpTokenAuthenticationHandler.SchemeName);
             context.User = result.Succeeded ? result.Principal! : new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
+
+            // Only a request that got through the lockout, the Origin check and authentication may send the large body; everyone else keeps the small default.
+            if (result.Succeeded)
+                RequestLimitsExtensions.RaiseBodyLimit(context, limits.Value.McpMaxRequestBodyBytes);
 
             await next(context);
 

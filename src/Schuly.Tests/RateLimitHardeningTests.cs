@@ -73,7 +73,7 @@ namespace Schuly.Tests
             var values = new Dictionary<string, string?>
             {
                 ["RateLimits:PerUserPerMinute"] = "10000", ["RateLimits:PerIpPerMinute"] = "10000",
-                ["RateLimits:SignIn:PerIpPerMinute"] = "10000", ["RateLimits:SignIn:RefreshPerIpPerMinute"] = "10000", ["RateLimits:SignIn:PerAccountAttempts"] = "10000", ["RateLimits:SignIn:AllAddressesFailuresPerHour"] = "10000", ["RateLimits:SignIn:MailPerTargetPerHour"] = "10000",
+                ["RateLimits:SignIn:PerIpPerMinute"] = "10000", ["RateLimits:SignIn:RefreshPerIpPerMinute"] = "10000", ["RateLimits:SignIn:PerAccountAttempts"] = "10000", ["RateLimits:SignIn:AllAddressesFailuresPerHour"] = "10000", ["RateLimits:SignIn:MailPerTargetPerHour"] = "10000", ["RateLimits:SignIn:CodeFailuresPerTarget"] = "10000",
                 ["RateLimits:Anonymous:CredentialPerIpPerMinute"] = "10000", ["RateLimits:Anonymous:DataPerIpPerMinute"] = "10000", ["RateLimits:Anonymous:DownloadPerIpPerMinute"] = "10000",
                 ["RateLimits:Anonymous:GeneralPerIpPerMinute"] = "10000", ["RateLimits:Anonymous:ConcurrentPerIp"] = "10000",
                 ["RateLimits:Expensive:ConcurrentPerUser"] = "10000",
@@ -207,23 +207,118 @@ namespace Schuly.Tests
         }
 
         [Test]
-        public async Task Failures_across_addresses_slow_the_account_down_instead_of_refusing_it()
+        public async Task Failures_across_addresses_slow_the_account_down_and_refuse_requests_inside_the_delay()
         {
-            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "2"), ("RateLimits:SignIn:DelayStepMilliseconds", "400"), ("RateLimits:SignIn:DelayMaxSeconds", "1"));
+            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "2"), ("RateLimits:SignIn:DelayStepMilliseconds", "1200"), ("RateLimits:SignIn:DelayMaxSeconds", "1"));
 
             await Assert.That((int)(await host.Login("victim@example.com", ip: "198.51.100.1")).StatusCode).IsEqualTo(401);
             await Assert.That((int)(await host.Login("victim@example.com", ip: "198.51.100.2")).StatusCode).IsEqualTo(401);
-            var timer = System.Diagnostics.Stopwatch.StartNew();
-            var third = await host.Login("victim@example.com", ip: "198.51.100.3");
-            var fifthAfterwards = await host.Login("victim@example.com", ip: "198.51.100.4");
-            await host.Login("victim@example.com", ip: "198.51.100.5");
-            timer.Restart();
-            var sixth = await host.Login("victim@example.com", "ok", ip: "198.51.100.6");
+            // The third failure is admitted but sets the next allowed moment; anything inside it is refused, from any address, even with the right password.
+            await Assert.That((int)(await host.Login("victim@example.com", ip: "198.51.100.3")).StatusCode).IsEqualTo(401);
+            await AssertRejected(await host.Login("victim@example.com", ip: "198.51.100.4"));
+            await AssertRejected(await host.Login("victim@example.com", "ok", ip: "198.51.100.5"));
+            await Assert.That((int)(await host.Login("someone-else@example.com", ip: "198.51.100.4")).StatusCode).IsEqualTo(401);
 
-            await Assert.That((int)third.StatusCode).IsEqualTo(401);
-            await Assert.That((int)fifthAfterwards.StatusCode).IsEqualTo(401);
-            await Assert.That((int)sixth.StatusCode).IsEqualTo(200);
-            await Assert.That(timer.Elapsed >= TimeSpan.FromMilliseconds(900) && timer.Elapsed < TimeSpan.FromSeconds(4)).IsTrue();
+            await Task.Delay(TimeSpan.FromMilliseconds(1100));
+            await Assert.That((int)(await host.Login("victim@example.com", "ok", ip: "198.51.100.6")).StatusCode).IsEqualTo(200);
+        }
+
+        [Test]
+        public async Task Parallel_logins_across_addresses_cannot_skip_the_delay()
+        {
+            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "2"), ("RateLimits:SignIn:DelayStepMilliseconds", "5000"), ("RateLimits:SignIn:DelayMaxSeconds", "5"));
+
+            var responses = await Task.WhenAll(Enumerable.Range(1, 40).Select(i => host.Login("victim@example.com", ip: $"198.51.100.{i}")));
+
+            // Two free attempts, then the third sets the delay: nothing else gets through.
+            await Assert.That(responses.Count(r => (int)r.StatusCode == 401)).IsEqualTo(3);
+            await Assert.That(responses.Count(r => (int)r.StatusCode == 429)).IsEqualTo(37);
+        }
+
+        [Test]
+        public async Task Short_codes_have_a_hard_cap_across_all_addresses()
+        {
+            await using var host = await StartAsync(("RateLimits:SignIn:CodeFailuresPerTarget", "3"));
+            var body = new { challenge = "challenge-1", code = "000000" };
+
+            foreach (var path in new[] { "/auth/2fa/verify", "/auth/email/verify-code" })
+            {
+                for (var i = 1; i <= 3; i++)
+                    await Assert.That((int)(await host.Send(HttpMethod.Post, path, $"198.51.100.{i}", body: body)).StatusCode).IsEqualTo(401);
+                await AssertRejected(await host.Send(HttpMethod.Post, path, "198.51.100.4", body: body));
+                // Even the right code is refused for the spent challenge; the owner signs in again and gets a new one.
+                await AssertRejected(await host.Send(HttpMethod.Post, path, "198.51.100.5", body: body, ok: true));
+                await Assert.That((int)(await host.Send(HttpMethod.Post, path, "198.51.100.5", body: new { challenge = "challenge-2", code = "000000" })).StatusCode).IsEqualTo(401);
+            }
+        }
+
+        [Test]
+        public async Task Parallel_code_guesses_from_many_addresses_cannot_exceed_the_cap()
+        {
+            await using var host = await StartAsync(("RateLimits:SignIn:CodeFailuresPerTarget", "5"));
+            var body = new { challenge = "challenge-1", code = "000000" };
+
+            var responses = await Task.WhenAll(Enumerable.Range(1, 60).Select(i => host.Send(HttpMethod.Post, "/auth/2fa/verify", $"198.51.{i}.1", body: body)));
+
+            await Assert.That(responses.Count(r => (int)r.StatusCode == 401)).IsEqualTo(5);
+            await Assert.That(responses.Count(r => (int)r.StatusCode == 429)).IsEqualTo(55);
+        }
+
+        [Test]
+        public async Task Successful_code_checks_give_their_slot_back()
+        {
+            await using var host = await StartAsync(("RateLimits:SignIn:CodeFailuresPerTarget", "2"));
+            var body = new { challenge = "challenge-1", code = "123456" };
+
+            for (var i = 0; i < 6; i++)
+                await Assert.That((int)(await host.Send(HttpMethod.Post, "/auth/2fa/verify", $"198.51.100.{i + 1}", body: body, ok: true)).StatusCode).IsEqualTo(200);
+            await Assert.That((int)(await host.Send(HttpMethod.Post, "/auth/2fa/verify", body: body)).StatusCode).IsEqualTo(401);
+        }
+
+        [Test]
+        public async Task The_step_up_code_is_capped_across_addresses_per_signed_in_user()
+        {
+            await using var host = await StartAsync(("RateLimits:SignIn:CodeFailuresPerTarget", "2"));
+            var body = new { challenge = "c", code = "1" };
+
+            await Assert.That((int)(await host.Send(HttpMethod.Post, "/auth/2fa/step-up/verify", "198.51.100.1", user: "u1", body: body)).StatusCode).IsEqualTo(401);
+            await Assert.That((int)(await host.Send(HttpMethod.Post, "/auth/2fa/step-up/verify", "198.51.100.2", user: "u1", body: body)).StatusCode).IsEqualTo(401);
+            await AssertRejected(await host.Send(HttpMethod.Post, "/auth/2fa/step-up/verify", "198.51.100.3", user: "u1", body: body));
+            await Assert.That((int)(await host.Send(HttpMethod.Post, "/auth/2fa/step-up/verify", "198.51.100.3", user: "u2", body: body)).StatusCode).IsEqualTo(401);
+        }
+
+        [Test]
+        public async Task Every_code_route_is_a_code_kind()
+        {
+            string[] codeRoutes = ["/auth/2fa/verify", "/auth/2fa/step-up/verify", "/auth/email/verify-code"];
+
+            foreach (var route in SignInRoutes.All)
+                await Assert.That(route.Kind == SignInRouteKind.Code).IsEqualTo(codeRoutes.Contains(route.Path));
+        }
+
+        [Test]
+        public async Task Spellings_that_reach_one_account_share_one_bucket()
+        {
+            string[][] groups =
+            [
+                ["Victim@Example.com", "victim@example.com", "  VICTIM@EXAMPLE.COM ", "\uFF56ictim@example.com"],
+                ["istanbul@example.com", "ISTANBUL@example.com", "\u0130stanbul@example.com", "\u0131stanbul@example.com", "\u0130STANBUL@example.com"],
+                ["strasse@example.com", "Stra\u00DFe@example.com", "STRA\u1E9EE@example.com", "STRASSE@EXAMPLE.COM"],
+            ];
+
+            foreach (var group in groups)
+            {
+                foreach (var variant in group)
+                    await Assert.That(AccountAttemptMiddleware.Hash(variant)).IsEqualTo(AccountAttemptMiddleware.Hash(group[0]));
+            }
+
+            await Assert.That(AccountAttemptMiddleware.Hash("victim@example.com")).IsNotEqualTo(AccountAttemptMiddleware.Hash("istanbul@example.com"));
+
+            await using var host = await StartAsync(("RateLimits:SignIn:PerAccountAttempts", "3"));
+            await Assert.That((int)(await host.Login("istanbul@example.com")).StatusCode).IsEqualTo(401);
+            await Assert.That((int)(await host.Login("\u0130STANBUL@example.com")).StatusCode).IsEqualTo(401);
+            await Assert.That((int)(await host.Login("\u0131stanbul@example.com")).StatusCode).IsEqualTo(401);
+            await AssertRejected(await host.Login("\u0130stanbul@example.com"));
         }
 
         [Test]
@@ -589,6 +684,57 @@ namespace Schuly.Tests
             await Assert.That(feature.MaxRequestBodySize).IsEqualTo(10_485_760);
         }
 
+        private sealed class StubMcpAuthentication(Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions> options, Microsoft.Extensions.Logging.ILoggerFactory logger, System.Text.Encodings.Web.UrlEncoder encoder)
+            : Microsoft.AspNetCore.Authentication.AuthenticationHandler<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions>(options, logger, encoder)
+        {
+            protected override Task<Microsoft.AspNetCore.Authentication.AuthenticateResult> HandleAuthenticateAsync()
+            {
+                if (!Request.Headers.ContainsKey("X-Test-Auth"))
+                    return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.NoResult());
+                var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "student")], "test"));
+                return Task.FromResult(Microsoft.AspNetCore.Authentication.AuthenticateResult.Success(new Microsoft.AspNetCore.Authentication.AuthenticationTicket(principal, Schuly.API.Mcp.McpTokenAuthenticationHandler.SchemeName)));
+            }
+        }
+
+        [Test]
+        public async Task The_mcp_body_limit_is_raised_only_after_authentication()
+        {
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Mcp:PublicUrl"] = "http://localhost" });
+            builder.WebHost.ConfigureSchulyKestrel(builder.Configuration);
+            builder.Services.AddSchulyRateLimiting(builder.Configuration);
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.Configure<McpOAuthOptions>(builder.Configuration.GetSection("Mcp"));
+            builder.Services.AddSingleton<McpPublicUrls>();
+            builder.Services.AddSingleton<Schuly.API.Mcp.McpAuthFailureTracker>();
+            builder.Services.AddAuthentication().AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, StubMcpAuthentication>(Schuly.API.Mcp.McpTokenAuthenticationHandler.SchemeName, _ => { });
+            await using var app = builder.Build();
+            app.UseMiddleware<Schuly.API.Mcp.McpRequestGuard>();
+            app.MapPost("/mcp", async (HttpContext c) =>
+            {
+                var buffer = new MemoryStream();
+                await c.Request.Body.CopyToAsync(buffer);
+                return Results.Ok(buffer.Length);
+            });
+            await app.StartAsync();
+            var address = app.Urls.First();
+            using var http = new HttpClient { BaseAddress = new Uri(address) };
+
+            async Task<HttpStatusCode> Post(int bytes, bool authenticated)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new ByteArrayContent(new byte[bytes]) };
+                if (authenticated)
+                    request.Headers.Add("X-Test-Auth", "1");
+                using var response = await http.SendAsync(request);
+                return response.StatusCode;
+            }
+
+            await Assert.That(await Post(2 * 1024 * 1024, authenticated: false)).IsEqualTo(HttpStatusCode.RequestEntityTooLarge);
+            await Assert.That(await Post(2 * 1024 * 1024, authenticated: true)).IsEqualTo(HttpStatusCode.OK);
+            await Assert.That(await Post(1024, authenticated: false)).IsEqualTo(HttpStatusCode.OK);
+        }
+
         [Test]
         public async Task Stateless_requests_over_the_concurrency_cap_wait_instead_of_failing()
         {
@@ -640,6 +786,7 @@ namespace Schuly.Tests
             await Assert.That(limits.SignIn.AllAddressesFailuresPerHour).IsEqualTo(30);
             await Assert.That(limits.SignIn.DelayMaxSeconds).IsEqualTo(5);
             await Assert.That(limits.SignIn.MailPerTargetPerHour).IsEqualTo(20);
+            await Assert.That(limits.SignIn.CodeFailuresPerTarget).IsEqualTo(10);
             await Assert.That(limits.Anonymous.CredentialPerIpPerMinute).IsEqualTo(30);
             await Assert.That(limits.Anonymous.DataPerIpPerMinute).IsEqualTo(600);
             await Assert.That(limits.Anonymous.DownloadPerIpPerMinute).IsEqualTo(120);
