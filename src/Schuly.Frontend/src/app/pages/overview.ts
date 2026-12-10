@@ -135,9 +135,7 @@ const hhmm = (date: Date): string => `${String(date.getHours()).padStart(2, '0')
                 }
               </div>
             } @else {
-              <p class="text-muted-foreground flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-sm">
-                <span class="size-2 rounded-full bg-green-600 dark:bg-green-400" aria-hidden="true"></span>{{ 'overview.attention.none' | translate }}
-              </p>
+              <p class="text-muted-foreground rounded-xl border px-3.5 py-3 text-sm">{{ 'overview.attention.none' | translate }}</p>
             }
           </section>
 
