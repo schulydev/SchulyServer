@@ -57,6 +57,9 @@ services:
     ipc: host
     environment:
       PYTHONUNBUFFERED: "1"
+      # Shared with the backend's Schulware plugin. Exempts its calls from the per-IP limits:
+      # all backend traffic comes from one IP, so without it every user shares 5 logins a minute.
+      SERVICE_API_KEY: ${SCHULWARE_SERVICE_KEY:-}
     networks:
       - school
 

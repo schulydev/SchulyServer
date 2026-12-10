@@ -101,6 +101,7 @@ In the Schuly app, choose **Self-hosted** on the server screen and enter
 |---|---|
 | Push notifications | Set `FIREBASE_SERVICE_ACCOUNT_JSON` in `.env`. See [Configuration](configuration.md#push-notifications-firebase). |
 | Microsoft password sign-in in the web app | Set `MICROSOFT_SERVICE_KEY` in `.env` to the output of `openssl rand -hex 32`. |
+| Schulnetz sign-ins for more than a few users | Set `SCHULWARE_SERVICE_KEY` in `.env` to the output of `openssl rand -hex 32`. Without it every user shares the schulware service's limit of 5 logins a minute. |
 | Single sign-on | See [Configuration](configuration.md#single-sign-on-oidc-providers). |
 | Helply, the AI assistant | Add `Helply__BaseUrl`, `Helply__ApiKey` and `Helply__Model` to `config/backend.env`. See [Configuration](configuration.md#helply). |
 | Helply's code workspace | See the [deploy README](https://github.com/schulydev/SchulyServer/blob/main/deploy/README.md). |
