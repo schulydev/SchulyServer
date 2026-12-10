@@ -15,6 +15,8 @@ namespace Schuly.API.Controllers
     {
         [HttpGet("{id:guid}")]
         [ApiKeyAccess(McpArea.SchoolAccounts, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Grades, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(SchoolUserDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetSchoolUser(Guid id, CancellationToken cancellationToken)
@@ -25,6 +27,8 @@ namespace Schuly.API.Controllers
 
         [HttpGet]
         [ApiKeyAccess(McpArea.SchoolAccounts, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Grades, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(List<SchoolUserDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetSchoolUsers(CancellationToken cancellationToken)
