@@ -1,4 +1,6 @@
 using Mediator;
+using Schuly.API.ApiKeys;
+using Schuly.Domain.Mcp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Schuly.Application.Commands.Agenda;
@@ -13,6 +15,7 @@ namespace Schuly.API.Controllers
     public class AgendasController(IMediator mediator) : ControllerBase
     {
         [HttpGet]
+        [ApiKeyAccess(McpArea.Calendar, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(List<AgendaEntryDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetAgendas(CancellationToken cancellationToken)
@@ -22,6 +25,7 @@ namespace Schuly.API.Controllers
         }
 
         [HttpGet("search")]
+        [ApiKeyAccess(McpArea.Calendar, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(AgendaEntryDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetAgenda([FromQuery] Guid agendaEntryId, CancellationToken cancellationToken)

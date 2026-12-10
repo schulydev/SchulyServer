@@ -38,7 +38,7 @@ namespace Schuly.API.Mcp
             McpCaller? caller = null;
             if (token.StartsWith(McpSecrets.AccessTokenPrefix, StringComparison.Ordinal))
                 caller = await oauth.ValidateAccessTokenAsync(token, urls.Resource, Context.RequestAborted);
-            else if (token.StartsWith(McpSecrets.ApiKeyPrefix, StringComparison.Ordinal))
+            else if (McpSecrets.IsApiKey(token))
                 caller = await apiKeys.ValidateAsync(token, Context.RequestAborted);
 
             if (caller is null)

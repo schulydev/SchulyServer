@@ -50,7 +50,7 @@ namespace Schuly.API.Email
             return message;
         }
 
-        private static string SignInLink(ToamaisutaaSmtpEmailOptions settings)
+        internal static string SignInLink(ToamaisutaaSmtpEmailOptions settings)
         {
             if (Uri.TryCreate(settings.SignInUrl, UriKind.Absolute, out var signIn))
                 return signIn.ToString();
@@ -59,7 +59,7 @@ namespace Schuly.API.Email
                 : "https://app.schuly.dev";
         }
 
-        private static SecureSocketOptions SocketOptions(SmtpSecurityMode mode, int port) => mode switch
+        internal static SecureSocketOptions SocketOptions(SmtpSecurityMode mode, int port) => mode switch
         {
             SmtpSecurityMode.None => SecureSocketOptions.None,
             SmtpSecurityMode.StartTls => SecureSocketOptions.StartTls,

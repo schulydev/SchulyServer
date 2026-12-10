@@ -19,7 +19,7 @@ export interface McpClientGuide {
   installLink?: { label: string; href: string };
 }
 
-export const MCP_KEY_PLACEHOLDER = 'schuly_mcp_YOUR_KEY';
+export const MCP_KEY_PLACEHOLDER = 'schuly_pat_YOUR_KEY';
 
 export function mcpUrl(origin: string): string {
   return `${origin}/mcp`;

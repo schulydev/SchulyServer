@@ -1,4 +1,6 @@
 using Mediator;
+using Schuly.API.ApiKeys;
+using Schuly.Domain.Mcp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Schuly.API.Services;
@@ -13,6 +15,7 @@ namespace Schuly.API.Controllers
     public class SchoolsController(IMediator mediator) : ControllerBase
     {
         [HttpGet("my-schools")]
+        [ApiKeyAccess(McpArea.SchoolAccounts, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(List<MySchoolDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetMySchools(CancellationToken cancellationToken)
@@ -42,6 +45,7 @@ namespace Schuly.API.Controllers
         }
 
         [HttpGet("{id:guid}")]
+        [ApiKeyAccess(McpArea.SchoolAccounts, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(SchoolDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetSchool(Guid id, CancellationToken cancellationToken)

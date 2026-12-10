@@ -116,6 +116,10 @@ builds links to `http://localhost:4200`. See [Development setup](development.md)
 The OpenAPI document uses an HTTP bearer security scheme. In the Scalar UI, you paste an access token.
 There is no OAuth2 flow.
 
+### API keys on the REST API
+
+Keys that users create on the MCP page also work as `Authorization: Bearer schuly_pat_...` on the part of `/api` that is open to keys (read access to grades, exams, agenda, absences, documents, subjects and school accounts, and absence writes). Everything else answers 403 to a key. A key is limited to 120 requests per minute, and each call is recorded in the key's activity (method, route and status only). The public API document is at `/openapi/public.json` in every environment, and also in the Scalar UI in development. There is nothing to configure beyond the [MCP server](#mcp-server) settings and SMTP, which sends the owner a mail when a key is created.
+
 ## Document storage (S3)
 
 Document and avatar blobs go to an S3-compatible bucket, which is SeaweedFS in the bundled stacks.
@@ -273,7 +277,7 @@ The server exposes MCP at `/mcp`, so users can connect AI apps.
 | `Mcp:PublicUrl` | The public origin and the audience of every MCP token. Set it in deployments. Without it, the server takes the origin from each request. |
 | `Mcp:AllowedOrigins` | Browser origins allowed CORS, besides the server's own (`Mcp__AllowedOrigins__0`, `__1`, and so on). Wildcards aren't supported. |
 
-You normally set only these two. Token lifetimes and limits also live under `Mcp:` and have working defaults (`McpOAuthOptions`).
+API keys also work on the REST API: see [API keys on the REST API](#api-keys-on-the-rest-api). You normally set only these two. Token lifetimes and limits also live under `Mcp:` and have working defaults (`McpOAuthOptions`).
 
 New connections, new API keys and Helply start with school data only, read-only, with Microsoft off and no linked account allowed. A new connection or API key needs a separate tick in the web app, and the API refuses one without it. An API key without an expiry date expires after 90 days (`Mcp:DefaultApiKeyLifetime`). Connections, keys and saved Helply settings from before this stay as they were.
 

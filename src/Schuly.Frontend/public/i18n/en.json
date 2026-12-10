@@ -1306,7 +1306,7 @@
       "namePlaceholder": "Laptop, Cursor",
       "expiresLabel": "Expires",
       "newTitle": "Your new API key",
-      "newHint": "Copy it now and keep it somewhere safe.",
+      "newHint": "Copy it now and keep it somewhere safe. It works for the REST API and for MCP.",
       "newWarning": "This key will not be shown again. If you lose it, revoke it and create a new one.",
       "copied": "I have copied the key",
       "loadFailed": "We could not load your API keys.",

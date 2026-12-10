@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Schuly.Application.Authorization;
 using Schuly.Application.Dtos;
 using Schuly.Application.Models;
+using Schuly.Domain.Mcp;
 using Schuly.Infrastructure.Mcp;
 using Schuly.Infrastructure.Services;
 
@@ -62,7 +63,7 @@ namespace Schuly.Application.Queries.Mcp
             var entries = query.ConnectionId is { } grantId
                 ? await log.ListForGrantAsync(userId, grantId, cancellationToken)
                 : query.ApiKeyId is { } keyId ? await log.ListForApiKeyAsync(userId, keyId, cancellationToken) : [];
-            return Result.Success(entries.Select(e => new McpActivityDto(e.ToolName, e.Allowed, e.At)).ToList());
+            return Result.Success(entries.Select(e => new McpActivityDto(e.ToolName, e.Allowed, e.At, e.Surface == McpSurface.Rest ? "rest" : "mcp", e.Method, e.RoutePattern, e.StatusCode)).ToList());
         }
     }
 
@@ -75,7 +76,7 @@ namespace Schuly.Application.Queries.Mcp
 
         public static AuthorizationRequest ToRequest(this McpAuthorizationParameters p) => new(p.ResponseType, p.ClientId, p.RedirectUri, p.Scope, p.State, p.CodeChallenge, p.CodeChallengeMethod, p.Resource);
 
-        public static McpApiKeyDto ToDto(McpApiKeySummary k) => new(k.Id, k.Name, k.Prefix, k.Permissions, k.CreatedAt, k.ExpiresAt, k.LastUsedAt);
+        public static McpApiKeyDto ToDto(McpApiKeySummary k) => new(k.Id, k.Name, k.Prefix, k.Permissions, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, ["rest", "mcp"], McpScopes.Granted(k.Permissions));
 
         public static McpConnectionDto ToDto(McpGrantSummary g) => new(g.Id, g.ClientName, g.ClientUri, g.RedirectHosts, g.Permissions, g.CreatedAt, g.LastUsedAt);
 

@@ -1306,7 +1306,7 @@
       "namePlaceholder": "Laptop, Cursor",
       "expiresLabel": "Läuft ab",
       "newTitle": "Dein neuer API-Schlüssel",
-      "newHint": "Kopiere ihn jetzt und bewahre ihn sicher auf.",
+      "newHint": "Kopiere ihn jetzt und bewahre ihn sicher auf. Er funktioniert für die REST-API und für MCP.",
       "newWarning": "Dieser Schlüssel wird nicht mehr angezeigt. Wenn du ihn verlierst, widerrufe ihn und erstelle einen neuen.",
       "copied": "Ich habe den Schlüssel kopiert",
       "loadFailed": "Deine API-Schlüssel konnten nicht geladen werden.",

@@ -95,7 +95,7 @@ describe('client deep links', () => {
   });
 
   it('never puts a key in an install link', () => {
-    for (const guide of mcpClientGuides(url)) expect(guide.installLink?.href ?? '').not.toContain('schuly_mcp_');
+    for (const guide of mcpClientGuides(url)) expect(guide.installLink?.href ?? '').not.toContain('schuly_pat_');
   });
 });
 

@@ -75,6 +75,30 @@ lives in `Schuly.Infrastructure/Mcp`. MCP tokens and `/api` JWTs don't work on e
 Every tool needs `[McpAccess(area, level)]`, and deletes also need `[McpDestructive]`. A new tool
 without `[McpAccess]` is visible to every connection.
 
+## API keys on the REST API
+
+A user API key (`schuly_pat_...`, shown once, stored as a SHA-256 hash) authenticates `/mcp` and an
+allow-listed part of `/api`. Keys made before the REST API accepted them (`schuly_mcp_...`) keep working.
+
+- **Scheme.** `/api` has a policy scheme (`SchulyApi`): a bearer token with an API key prefix goes to
+  `ApiKeyAuthenticationHandler`, anything else to the sign-in JWT. The key principal has `sub` (the
+  owner), `schuly_auth=api_key`, the key id, the scopes the key's permissions currently amount to
+  (read from the key on every request) and no roles.
+- **Default deny.** An endpoint opts in with `[ApiKeyAccess(area, level)]` (the same `McpArea` and
+  `McpAccessLevel` as MCP tools; several attributes must all be satisfied). `ApiKeyAccessMiddleware`
+  answers 403 to a key on any endpoint without it, or whose scope the key lacks. Account, sign-in,
+  linking, plugins, export, notifications, Helply and the key and connection endpoints are never
+  attributed. `api/mcp/*` is additionally JWT-only (`[Authorize(AuthenticationSchemes = "Bearer")]`),
+  so a key can't mint keys. Writes are open only for absences.
+- **Limits and audit.** Key requests are rate limited per key (120 per minute) and don't count towards
+  the user's own limit. Each call adds a `McpActivity` row with `Surface=Rest`, the method, the route
+  template and the status code. It never stores bodies, query strings, IPs or user agents. Creating a
+  key mails the owner (name and expiry only, never the key) when SMTP is configured.
+- **OpenAPI.** `/openapi/public.json` (served in every environment) lists exactly the actions that
+  carry `[ApiKeyAccess]`, with the API key as the only security scheme and `x-schuly-scope` on each
+  operation. It's generated from the attribute, so it can't drift from what keys may call. The full
+  `/openapi/v1.json` and Scalar stay development-only, and `v1` also declares the `ApiKey` scheme.
+
 Helply is in `Schuly.API/Helply`. See [Configuration](setup/configuration.md#helply) for Helply and
 [MCP server](setup/configuration.md#mcp-server) for the MCP settings.
 
