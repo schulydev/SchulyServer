@@ -888,5 +888,59 @@ namespace Schuly.Tests
             time.Advance(window + TimeSpan.FromSeconds(1));
             await Assert.That(tracker.TryReserve("k", 2, window, out _)).IsNotNull();
         }
+
+        [Test]
+        public async Task Known_good_keeps_the_most_recent_addresses_per_target()
+        {
+            var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+            var tracker = new AccountAttemptTracker(time, maxKnownPerTarget: 3);
+            var ttl = TimeSpan.FromDays(30);
+            foreach (var ip in new[] { "a", "b", "c" })
+                tracker.MarkKnown("t", ip, ttl);
+
+            tracker.MarkKnown("t", "a", ttl);
+            tracker.MarkKnown("t", "d", ttl);
+
+            await Assert.That(tracker.IsKnown("t", "b")).IsFalse();
+            await Assert.That(tracker.IsKnown("t", "a")).IsTrue();
+            await Assert.That(tracker.IsKnown("t", "c")).IsTrue();
+            await Assert.That(tracker.IsKnown("t", "d")).IsTrue();
+        }
+
+        [Test]
+        public async Task Known_good_evicts_the_oldest_target_and_still_marks_the_new_one()
+        {
+            var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+            var tracker = new AccountAttemptTracker(time, maxKnownTargets: 2);
+            var ttl = TimeSpan.FromDays(30);
+            tracker.MarkKnown("t1", "ip", ttl);
+            tracker.MarkKnown("t2", "ip", ttl);
+            await Assert.That(tracker.IsKnown("t1", "ip")).IsTrue();
+            tracker.MarkKnown("t3", "ip", ttl);
+
+            await Assert.That(tracker.KnownTargetCount).IsEqualTo(2);
+            await Assert.That(tracker.IsKnown("t2", "ip")).IsFalse();
+            await Assert.That(tracker.IsKnown("t1", "ip")).IsTrue();
+            await Assert.That(tracker.IsKnown("t3", "ip")).IsTrue();
+        }
+
+        [Test]
+        public async Task Known_good_insert_does_not_scan_the_table_and_expiry_runs_in_the_sweep()
+        {
+            var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+            var tracker = new AccountAttemptTracker(time, maxKnownTargets: 50);
+            for (var i = 0; i < 50; i++)
+                tracker.MarkKnown($"t{i}", "ip", TimeSpan.FromMinutes(1));
+
+            time.Advance(TimeSpan.FromMinutes(5));
+            tracker.MarkKnown("fresh", "ip", TimeSpan.FromDays(30));
+
+            // A full scan on the request path would have dropped the 49 expired targets; only the one evicted for room is gone.
+            await Assert.That(tracker.KnownTargetCount).IsEqualTo(50);
+            await Assert.That(tracker.IsKnown("fresh", "ip")).IsTrue();
+
+            tracker.TryReserve("k", 1, TimeSpan.FromMinutes(1), out _);
+            await Assert.That(tracker.KnownTargetCount).IsEqualTo(1);
+        }
     }
 }
