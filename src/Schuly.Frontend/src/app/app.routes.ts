@@ -28,6 +28,7 @@ export const routes: Routes = [
       { path: 'settings', title: 'nav.settings', loadComponent: () => import('./pages/settings').then((m) => m.Settings) },
       { path: 'ai/helply', title: 'nav.helply', data: { fullHeight: true }, loadComponent: () => import('./pages/helply').then((m) => m.Helply) },
       { path: 'ai/mcp', title: 'nav.mcp', loadComponent: () => import('./pages/mcp').then((m) => m.Mcp) },
+      { path: 'developer/api', title: 'nav.api', loadComponent: () => import('./pages/api').then((m) => m.Api) },
     ],
   },
   { path: 'connect/authorize', title: 'nav.authorize', canActivate: [authGuard, privacyNoticeGuard], loadComponent: () => import('./pages/connect-authorize').then((m) => m.ConnectAuthorize) },

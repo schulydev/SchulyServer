@@ -67,7 +67,9 @@
     "home": "Accueil",
     "school": "École",
     "ai": "IA",
-    "logOut": "Se déconnecter"
+    "logOut": "Se déconnecter",
+    "api": "API",
+    "developer": "Développeur"
   },
   "absences": {
     "absent": "Absent",
@@ -1195,16 +1197,6 @@
     "intro": "Connecte des assistants IA comme Claude, ChatGPT et Cursor à tes données Schuly.",
     "serverUrl": "URL du serveur",
     "serverUrlHint": "Ajoute cette adresse à ton app d'IA comme serveur MCP distant.",
-    "troubleshooting": "Dépannage",
-    "trouble": {
-      "reset": "Pour recommencer, efface la connexion enregistrée et reconnecte-toi. Dans Claude Code, lance /mcp et choisis Clear authentication.",
-      "restart": "Après avoir modifié un fichier de configuration, redémarre ou actualise le client pour qu'il lise le changement.",
-      "login": "Une erreur 401 ou « Needs login » signifie que la connexion dans le navigateur n'est pas terminée. Termine-la, puis réessaie.",
-      "keyName": "Utilise exactement le nom de clé attendu par ton client : type http, servers ou mcpServers, serverUrl ou httpUrl.",
-      "cloud": "Les clients cloud comme ChatGPT et claude.ai ne peuvent atteindre qu'une URL publique, pas localhost.",
-      "revoked": "Les clés API révoquées ou expirées cessent de fonctionner immédiatement.",
-      "missingTool": "S'il manque un outil, les autorisations de cette connexion ne le permettent pas. Modifie ses autorisations ci-dessus."
-    },
     "clients": {
       "title": "Configure ton client",
       "description": "Choisis l'app que tu veux connecter.",
@@ -1212,7 +1204,7 @@
       "next": "Et ensuite.",
       "nextHint": "Ton navigateur ouvre {{host}} pour te connecter et autoriser l'accès. Tu choisis ce que l'app peut voir.",
       "useKey": "Utiliser plutôt une clé API",
-      "useKeyHint": "Crée une clé dans la section Clés API ci-dessous, puis utilise-la à la place de la connexion dans le navigateur."
+      "useKeyHint": "Crée une clé sur la page API, puis utilise-la à la place de la connexion dans le navigateur."
     },
     "guide": {
       "runTerminal": "Lance cette commande dans ton terminal.",
@@ -1346,7 +1338,9 @@
       "curlHint": "Envoie la clé comme jeton Bearer. Cet appel liste tes examens et nécessite la portée Tests.",
       "curl": "Exemple curl",
       "limits": "Chaque clé est limitée à 120 requêtes par minute. Chaque appel apparaît dans l'activité de la clé."
-    }
+    },
+    "apiHint": "Les clients qui ne peuvent pas ouvrir de navigateur utilisent une clé API.",
+    "apiHintLink": "Créer une clé API"
   },
   "notes": {
     "shortcut": {
@@ -1513,5 +1507,36 @@
     "unreachable": "Impossible de joindre Microsoft. Réessaie plus tard.",
     "unsupported": "La connexion Microsoft de ton école n'est pas encore prise en charge ici. Associe ce compte avec l'app mobile Schuly.",
     "blocked": "La politique Microsoft de ton école bloque cette connexion ici. Associe ce compte avec l'app mobile Schuly."
+  },
+  "api": {
+    "tester": {
+      "title": "Tester les points de terminaison",
+      "description": "Essaie l'API publique directement ici. La requête part de ton navigateur avec ta clé, et non avec ta connexion.",
+      "key": "Clé API",
+      "showKey": "Afficher la clé",
+      "hideKey": "Masquer la clé",
+      "keyHint": "La clé reste en mémoire sur cette page uniquement. Elle n'est pas enregistrée et disparaît au rechargement.",
+      "loading": "Chargement des points de terminaison",
+      "loadFailed": "Le document OpenAPI n'a pas pu être chargé.",
+      "filter": "Filtrer les points de terminaison",
+      "operations": "Points de terminaison",
+      "noMatch": "Aucun point de terminaison correspondant.",
+      "needs": "Nécessite l'autorisation",
+      "path": "chemin",
+      "query": "requête",
+      "required": "obligatoire",
+      "body": "Corps de la requête (JSON)",
+      "send": "Envoyer",
+      "duration": "{{ms}} ms",
+      "response": "Réponse",
+      "curl": "Commande curl",
+      "hint401": "La clé est absente, invalide, expirée ou révoquée.",
+      "hint403": "La clé n'a pas l'autorisation requise pour ce point de terminaison.",
+      "hint429": "Trop de requêtes. Attends un instant et réessaie.",
+      "needKey": "Saisis d'abord ta clé API.",
+      "needParam": "Le paramètre {{name}} est obligatoire.",
+      "badJson": "Le corps de la requête n'est pas du JSON valide.",
+      "networkError": "La requête n'est pas arrivée. Vérifie ta connexion et réessaie."
+    }
   }
 }

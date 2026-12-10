@@ -20,8 +20,8 @@ import { AI_APP_OPT_IN, McpActivity, McpApi, McpKey, mcpErrorMessage } from '../
 import { McpPermissionSet, schoolDataPreset, summarize } from '../../core/mcp-permissions';
 import { CopyBlock } from '../../shared/copy-block';
 import { EmptyState } from '../../shared/empty-state';
-import { formatDate, relativeTime } from './format';
-import { McpEditSheet } from './mcp-edit-sheet';
+import { formatDate, relativeTime } from '../mcp/format';
+import { McpEditSheet } from '../mcp/mcp-edit-sheet';
 import { McpPermissionEditor } from '../../shared/mcp-permission-editor';
 
 const MAX_NAME = 100;
@@ -34,7 +34,7 @@ const EXPIRIES = [
 ];
 
 @Component({
-  selector: 'app-mcp-keys-card',
+  selector: 'app-api-keys-card',
   imports: [
     TranslatePipe,
     HlmAlertImports,
@@ -259,7 +259,7 @@ const EXPIRIES = [
     />
   `,
 })
-export class McpKeysCard implements OnInit {
+export class ApiKeysCard implements OnInit {
   private readonly api = inject(McpApi);
 
   protected readonly maxName = MAX_NAME;

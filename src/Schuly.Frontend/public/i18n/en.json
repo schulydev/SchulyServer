@@ -67,7 +67,9 @@
     "home": "Home",
     "school": "School",
     "ai": "AI",
-    "logOut": "Log out"
+    "logOut": "Log out",
+    "api": "API",
+    "developer": "Developer"
   },
   "absences": {
     "absent": "Absent",
@@ -1195,16 +1197,6 @@
     "intro": "Connect AI assistants like Claude, ChatGPT and Cursor to your Schuly data.",
     "serverUrl": "Server URL",
     "serverUrlHint": "Add this address to your AI app as a remote MCP server.",
-    "troubleshooting": "Troubleshooting",
-    "trouble": {
-      "reset": "To start over, clear the stored sign-in and connect again. In Claude Code run /mcp and choose Clear authentication.",
-      "restart": "After you edit a config file, restart or refresh the client so it reads the change.",
-      "login": "A 401 error or \"Needs login\" means the browser sign-in is not finished yet. Complete it, then try again.",
-      "keyName": "Use the exact key name your client expects: type http, servers or mcpServers, serverUrl or httpUrl.",
-      "cloud": "Cloud clients such as ChatGPT and claude.ai can only reach a public URL, not localhost.",
-      "revoked": "Revoked or expired API keys stop working immediately.",
-      "missingTool": "If a tool is missing, the permissions of that connection do not allow it. Edit its permissions above."
-    },
     "clients": {
       "title": "Set up your client",
       "description": "Pick the app you want to connect.",
@@ -1212,7 +1204,7 @@
       "next": "What happens next.",
       "nextHint": "Your browser opens {{host}} to sign in and approve access. You choose what the app may see.",
       "useKey": "Use an API key instead",
-      "useKeyHint": "Create a key in the API keys section below, then use it in place of the browser sign-in."
+      "useKeyHint": "Create a key on the API page, then use it in place of the browser sign-in."
     },
     "guide": {
       "runTerminal": "Run this command in your terminal.",
@@ -1346,7 +1338,9 @@
       "curlHint": "Send the key as a bearer token. This call lists your exams and needs the Exams scope.",
       "curl": "curl example",
       "limits": "Each key is limited to 120 requests per minute. Every call is logged in the key's activity."
-    }
+    },
+    "apiHint": "Clients that cannot open a browser can use an API key.",
+    "apiHintLink": "Create an API key"
   },
   "notes": {
     "shortcut": {
@@ -1513,5 +1507,36 @@
     "unreachable": "Microsoft could not be reached. Try again later.",
     "unsupported": "Your school's Microsoft sign-in isn't supported here yet. Use the Schuly mobile app to link this account.",
     "blocked": "Your school's Microsoft policy blocks this sign-in here. Use the Schuly mobile app to link this account."
+  },
+  "api": {
+    "tester": {
+      "title": "Try the endpoints",
+      "description": "Try the public API right here. The request is sent from your browser with your key, not with your sign-in.",
+      "key": "API key",
+      "showKey": "Show key",
+      "hideKey": "Hide key",
+      "keyHint": "The key stays in memory on this page only. It is not stored and disappears when you reload.",
+      "loading": "Loading endpoints",
+      "loadFailed": "The OpenAPI document could not be loaded.",
+      "filter": "Filter endpoints",
+      "operations": "Endpoints",
+      "noMatch": "No matching endpoints.",
+      "needs": "Needs the permission",
+      "path": "path",
+      "query": "query",
+      "required": "required",
+      "body": "Request body (JSON)",
+      "send": "Send",
+      "duration": "{{ms}} ms",
+      "response": "Response",
+      "curl": "curl command",
+      "hint401": "The key is missing, invalid, expired or revoked.",
+      "hint403": "The key lacks the permission this endpoint needs.",
+      "hint429": "Too many requests. Wait a moment and try again.",
+      "needKey": "Enter your API key first.",
+      "needParam": "The parameter {{name}} is required.",
+      "badJson": "The request body is not valid JSON.",
+      "networkError": "The request did not arrive. Check your connection and try again."
+    }
   }
 }
