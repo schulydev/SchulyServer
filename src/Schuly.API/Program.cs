@@ -16,7 +16,7 @@ using Schuly.Plugin.Abstractions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+builder.WebHost.ConfigureSchulyKestrel(builder.Configuration);
 
 var mvcBuilder = builder.Services.AddSchulyControllers();
 
@@ -64,7 +64,7 @@ builder.Services.AddSchulyApiKeys();
 builder.Services.AddSchulyHelply(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSchulyExceptionHandling();
 builder.Services.AddSchulyForwardedHeaders(builder.Configuration);
-builder.Services.AddSchulyRateLimiting();
+builder.Services.AddSchulyRateLimiting(builder.Configuration);
 builder.Services.AddSchulyResponseCompression();
 
 if (builder.Environment.IsDevelopment())
@@ -107,6 +107,7 @@ app.UseAuthentication();
 app.UseSchulyMcpGuards();
 // Partitions on the authenticated "sub" claim, so it has to run after authentication.
 app.UseRateLimiter();
+app.UseSchulyAccountAttemptLimits();
 app.UseAuthorization();
 app.UseSchulyApiKeyAccess();
 app.UseMiddleware<PluginScopeMiddleware>();

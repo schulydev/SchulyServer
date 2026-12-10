@@ -118,7 +118,38 @@ There is no OAuth2 flow.
 
 ### API keys on the REST API
 
-Keys that users create on the MCP page also work as `Authorization: Bearer schuly_pat_...` on the part of `/api` that is open to keys (read access to grades, exams, agenda, absences, documents, subjects and school accounts, and absence writes). Everything else answers 403 to a key. A key is limited to 120 requests per minute, and each call is recorded in the key's activity (method, route and status only). The public API document is at `/openapi/public.json` in every environment, and also in the Scalar UI in development. There is nothing to configure beyond the [MCP server](#mcp-server) settings and SMTP, which sends the owner a mail when a key is created.
+Keys that users create on the MCP page also work as `Authorization: Bearer schuly_pat_...` on the part of `/api` that is open to keys (read access to grades, exams, agenda, absences, documents, subjects and school accounts, and absence writes). Everything else answers 403 to a key. A key is limited to 120 requests per minute and 10,000 per day (see [Rate limits](#rate-limits)), a user can have at most 10 active keys (`Mcp:MaxApiKeysPerUser`), and each call is recorded in the key's activity (method, route and status only). The public API document is at `/openapi/public.json` in every environment, and also in the Scalar UI in development. There is nothing to configure beyond the [MCP server](#mcp-server) settings and SMTP, which sends the owner a mail when a key is created.
+
+## Rate limits
+
+Every limit lives under the `RateLimits` section (environment variables use `__`, for example `RateLimits__SignIn__PerIpPerMinute=20`) and has a default that suits normal use of the app. Every rejection is a `429` with a `Retry-After` header and a JSON `message`. The client address is the one the [forwarded headers](production.md) middleware resolved (`X-Forwarded-For` is never read directly), and an IPv6 client counts as its /64. Loopback is exempt from the per-address ceiling.
+
+| Key | Default | Applies to |
+|---|---|---|
+| `PerUserPerMinute` | 600 | Everything a signed-in user does (sliding window). Without a session the client address is used. API keys are not counted here. |
+| `PerIpPerMinute` | 1200 | Everything from one client address, signed in or not (sliding window), so many accounts or keys behind one address cannot add up past the per-user limit. |
+| `SignIn:PerIpPerMinute` | 30 | Per address, on every sign-in route: `/auth/login`, `register`, `password/forgot`, `password/reset`, `email/verify`, `email/verify-code`, `email/resend-code`, `2fa/verify`, `2fa/step-up/verify`, `external/exchange`, `magic-link`, `magic-link/verify`. |
+| `SignIn:RefreshPerIpPerMinute` | 60 | Per address, on `/auth/refresh`. |
+| `SignIn:PerAccountAttempts` / `PerAccountWindowMinutes` | 5 / 15 | Per target and address (hard 429): the normalized identifier, mail address, token or two-factor challenge of the same sign-in route, together with the client address. Secret checks count failures only; mail routes (`register`, `password/forgot`, `email/resend-code`, `magic-link`) count every request. Because the address is part of the key, someone elsewhere cannot lock the real owner out. The refusal is the same whether or not the account exists. |
+| `SignIn:AllAddressesFailuresPerHour` / `DelayStepMilliseconds` / `DelayMaxSeconds` | 30 / 1000 / 5 | Per target across all addresses: past this many failures an hour, each further attempt is delayed (one step per attempt over, up to the maximum) but never refused. |
+| `SignIn:MailPerTargetPerHour` | 20 | Per mail target across all addresses, hard 429. |
+| `Anonymous:CredentialPerIpPerMinute` | 30 | Private-mode proxy routes that carry a school password: a POST under `/api/plugins/{plugin}/stateless/` whose last segment is in `Anonymous:CredentialRouteSuffixes` (default `login`, `data`). Matched by route shape, so a new plugin is covered without a code change as long as it follows that convention. |
+| `Anonymous:DataPerIpPerMinute` | 600 | Every other `/api/plugins/{plugin}/stateless/**` route. One private-mode refresh is about 8 requests, and a school shares one address. |
+| `Anonymous:DownloadPerIpPerMinute` | 120 | Stateless routes with a `download` path segment. |
+| `Anonymous:GeneralPerIpPerMinute` | 120 | Other anonymous routes: `/api/app`, `/api/app/school-systems`, linking callback and icons. |
+| `Anonymous:ConcurrentPerIp` / `QueuePerIp` | 32 / 32 | Stateless requests one address may have running at once. The next 32 wait their turn (oldest first); only requests beyond that get a 429. |
+| `Expensive:ExportPerHour` | 3 | Per user, `GET /api/Auth/me/export`. |
+| `Expensive:SyncPerWindow` / `SyncWindowMinutes` | 6 / 10 | Per user, `GET /api/Auth/sync`. |
+| `Expensive:DownloadsPerMinute` | 60 | Per user, document and Helply attachment downloads. |
+| `Expensive:UploadsPerMinute` | 10 | Per user, document and avatar uploads. |
+| `Expensive:ConcurrentPerUser` | 4 | Requests one user may have running at once on the heavy endpoints: export, sync, document and attachment transfers, Helply turns. |
+| `ApiKeys:PerKeyPerMinute` / `PerKeyPerDay` | 120 / 10000 | Per API key. |
+| `ApiKeys:CreatePerHour` | 10 | Per user, creating API keys. |
+| `MaxRequestBodyBytes` | 1048576 | Largest request body Kestrel accepts. The upload actions (documents, avatars, Helply attachments, plugin uploads) set their own larger limits. |
+| `McpMaxRequestBodyBytes` | 10485760 | Largest request body on `/mcp`, so tools that send mail or OneNote pages with content are not cut off. |
+| `RequestHeadersTimeoutSeconds` | 15 | How long a client may take to send its request headers. |
+
+Clients behind one shared address (a school network) share the per-address limits. The defaults leave room for a class refreshing together; raise `SignIn:PerIpPerMinute` and `Anonymous:*` if a whole school does. The per-target limits, not the per-address ones, are the real protection against password guessing. The server does not cap concurrent calls per upstream school host; that would need the plugins to report the target host.
 
 ## Document storage (S3)
 

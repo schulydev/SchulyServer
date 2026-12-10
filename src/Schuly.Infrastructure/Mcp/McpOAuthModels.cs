@@ -19,7 +19,7 @@ namespace Schuly.Infrastructure.Mcp
         public TimeSpan AccessTokenLifetime { get; set; } = TimeSpan.FromMinutes(15);
         public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(30);
         public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromSeconds(60);
-        public int MaxApiKeysPerUser { get; set; } = 20;
+        public int MaxApiKeysPerUser { get; set; } = 10;
 
         /// <summary>Client metadata documents are fetched from URLs anyone can name, so lookups that miss the cache are capped per caller address and per client_id URL (never per host, so one noisy host path cannot block its real clients).</summary>
         public int MaxMetadataFetchesPerIpPerMinute { get; set; } = 20;

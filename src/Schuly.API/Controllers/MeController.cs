@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +15,7 @@ namespace Schuly.API.Controllers
     {
         [HttpPut("avatar")]
         [Consumes("multipart/form-data")]
+        [EnableRateLimiting(ExpensiveRateLimitPolicies.Upload)]
         [RequestSizeLimit(SetMyAvatarCommandHandler.MaxBytes + 100_000)]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]

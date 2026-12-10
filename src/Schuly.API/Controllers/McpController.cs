@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpLogging;
@@ -77,6 +78,7 @@ namespace Schuly.API.Controllers
         }
 
         [HttpPost("keys")]
+        [EnableRateLimiting(ExpensiveRateLimitPolicies.ApiKeyCreate)]
         [ProducesResponseType(typeof(CreatedMcpApiKeyDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> CreateApiKey([FromBody] CreateMcpApiKeyCommand command, CancellationToken cancellationToken)

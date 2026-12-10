@@ -56,8 +56,9 @@ namespace Schuly.API.Mcp
     /// </summary>
     public sealed class McpRequestGuard(RequestDelegate next, McpAuthFailureTracker failures, IOptions<McpOAuthOptions> options)
     {
-        public async Task InvokeAsync(HttpContext context, McpPublicUrls urls)
+        public async Task InvokeAsync(HttpContext context, McpPublicUrls urls, IOptions<RateLimitOptions> limits)
         {
+            RequestLimitsExtensions.RaiseBodyLimit(context, limits.Value.McpMaxRequestBodyBytes);
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             if (failures.LockedFor(ip) is { } wait)
             {

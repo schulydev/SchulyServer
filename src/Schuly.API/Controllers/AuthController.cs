@@ -44,6 +44,8 @@ namespace Schuly.API.Controllers
         }
 
         [HttpGet("me/export")]
+        [EnableRateLimiting(ExpensiveRateLimitPolicies.Export)]
+        [HeavyRequest]
         [ProducesResponseType(typeof(AccountExportDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> ExportCurrentUser([FromServices] LinkingService linking, CancellationToken cancellationToken)
@@ -78,6 +80,8 @@ namespace Schuly.API.Controllers
         }
 
         [HttpGet("sync")]
+        [EnableRateLimiting(ExpensiveRateLimitPolicies.Sync)]
+        [HeavyRequest]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> Sync(CancellationToken cancellationToken)
