@@ -223,6 +223,96 @@ namespace Schuly.Tests.ApiKeys
         }
 
         [Test]
+        public async Task A_school_accounts_key_cannot_read_the_grades_absences_and_exams_nested_in_users_and_classes()
+        {
+            await using var host = await ApiKeyHttpHost.StartAsync(nameof(A_school_accounts_key_cannot_read_the_grades_absences_and_exams_nested_in_users_and_classes));
+            var (userId, externalId) = await host.NewUserAsync();
+            var (accountsOnly, _) = await host.NewKeyAsync(userId, Only((McpArea.SchoolAccounts, McpAccessLevel.Read)));
+            var (usersScopes, _) = await host.NewKeyAsync(userId, Only((McpArea.SchoolAccounts, McpAccessLevel.Read), (McpArea.Grades, McpAccessLevel.Read), (McpArea.Absences, McpAccessLevel.Read)));
+            var (everything, _) = await host.NewKeyAsync(userId, Only((McpArea.SchoolAccounts, McpAccessLevel.Read), (McpArea.Grades, McpAccessLevel.Read), (McpArea.Absences, McpAccessLevel.Read), (McpArea.Exams, McpAccessLevel.Read), (McpArea.Calendar, McpAccessLevel.Read)));
+            var id = Guid.NewGuid();
+            var users = new[] { "/api/SchoolUsers", $"/api/SchoolUsers/{id}" };
+            var classes = new[] { "/api/Class", $"/api/Class/search?classId={id}" };
+
+            foreach (var path in users.Concat(classes))
+                await Assert.That((await host.GetAsync(path, accountsOnly)).StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+            foreach (var path in users)
+                await Assert.That((await host.GetAsync(path, usersScopes)).StatusCode).IsEqualTo(HttpStatusCode.OK);
+            // Classes also embed the agenda and exams.
+            foreach (var path in classes)
+            {
+                await Assert.That((await host.GetAsync(path, usersScopes)).StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+                await Assert.That((await host.GetAsync(path, everything)).StatusCode).IsEqualTo(HttpStatusCode.OK);
+            }
+            // The sign-in session is unaffected.
+            foreach (var path in users.Concat(classes))
+                await Assert.That((await host.GetAsync(path, McpHttpHost.WebToken(externalId))).StatusCode).IsEqualTo(HttpStatusCode.OK);
+        }
+
+        // Which area each DTO's own data belongs to. A DTO type reached from an attributed action that is missing here fails the test below, so a new DTO or
+        // a new nested property has to be given an area (and the action the matching [ApiKeyAccess]) before it can be exposed to keys.
+        private static readonly Dictionary<Type, McpArea[]> DtoAreas = new()
+        {
+            [typeof(Schuly.Application.Dtos.AbsenceDto)] = [McpArea.Absences],
+            [typeof(Schuly.Application.Dtos.GradeDto)] = [McpArea.Grades],
+            [typeof(Schuly.Application.Dtos.ExamDto)] = [McpArea.Exams],
+            [typeof(Schuly.Application.Dtos.AgendaEntryDto)] = [McpArea.Calendar],
+            [typeof(Schuly.Application.Dtos.StudentDocumentDto)] = [McpArea.Documents],
+            [typeof(Schuly.Application.Dtos.SemesterReportDto)] = [McpArea.Grades, McpArea.Absences],
+            [typeof(Schuly.Application.Dtos.SemesterSubjectGradeDto)] = [McpArea.Grades],
+            [typeof(Schuly.Application.Dtos.SchoolUserDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.UserClassDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.ClassDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.ClassMemberDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.TeacherDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.SchoolDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.MySchoolDto)] = [McpArea.SchoolAccounts],
+        };
+
+        private static Type Unwrap(Type type)
+        {
+            if (type.IsArray) return Unwrap(type.GetElementType()!);
+            if (type.IsGenericType) return Unwrap(type.GetGenericArguments()[^1]);
+            return Nullable.GetUnderlyingType(type) ?? type;
+        }
+
+        private static void Walk(Type type, HashSet<Type> seen)
+        {
+            type = Unwrap(type);
+            if (type.Namespace != "Schuly.Application.Dtos" || !seen.Add(type)) return;
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                Walk(property.PropertyType, seen);
+        }
+
+        [Test]
+        public async Task Every_attributed_action_requires_the_area_of_each_dto_in_its_response()
+        {
+            var actions = typeof(ApiKeyAccessAttribute).Assembly.GetTypes()
+                .Where(t => typeof(ControllerBase).IsAssignableFrom(t))
+                .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).Select(m => (Type: t, Method: m)))
+                .Where(x => x.Method.GetCustomAttributes<ApiKeyAccessAttribute>().Any())
+                .ToList();
+            var checkedActions = 0;
+
+            foreach (var (type, method) in actions)
+            {
+                var reached = new HashSet<Type>();
+                foreach (var produces in method.GetCustomAttributes<ProducesResponseTypeAttribute>().Where(p => p.StatusCode is >= 200 and < 300))
+                    Walk(produces.Type, reached);
+                if (reached.Count == 0) continue;
+                checkedActions++;
+
+                var unmapped = reached.Where(t => !DtoAreas.ContainsKey(t)).Select(t => t.Name).ToList();
+                await Assert.That(unmapped).IsEmpty();
+
+                var granted = method.GetCustomAttributes<ApiKeyAccessAttribute>().Select(a => a.Area).ToHashSet();
+                var missing = reached.SelectMany(t => DtoAreas[t]).Where(a => !granted.Contains(a)).Distinct().Select(a => a.ToString()).ToList();
+                await Assert.That(missing).IsEmpty();
+            }
+            await Assert.That(checkedActions).IsGreaterThan(10);
+        }
+
+        [Test]
         public async Task Only_absence_writes_are_open_to_keys_and_nothing_destructive()
         {
             var attributed = typeof(ApiKeyAccessAttribute).Assembly.GetTypes()

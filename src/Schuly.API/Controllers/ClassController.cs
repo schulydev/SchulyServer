@@ -15,6 +15,10 @@ namespace Schuly.API.Controllers
     {
         [HttpGet("search")]
         [ApiKeyAccess(McpArea.SchoolAccounts, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Calendar, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Exams, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Grades, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(ClassDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetClass([FromQuery] Guid classId, CancellationToken cancellationToken)
@@ -25,6 +29,10 @@ namespace Schuly.API.Controllers
 
         [HttpGet]
         [ApiKeyAccess(McpArea.SchoolAccounts, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Calendar, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Exams, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Grades, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(List<ClassDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetClasses(CancellationToken cancellationToken)
