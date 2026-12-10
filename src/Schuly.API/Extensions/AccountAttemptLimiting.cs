@@ -10,8 +10,13 @@ namespace Schuly.API.Extensions
     /// Counts attempts against one target (an account, a mail address, a two-factor challenge) across all client addresses, so credential stuffing
     /// from many IPs still runs into a ceiling. Keys are hashes: no address or user name is kept in memory.
     /// </summary>
-    public sealed class AccountAttemptTracker(TimeProvider time)
+    public sealed class AccountAttemptTracker(TimeProvider time, int maxKnownTargets = AccountAttemptTracker.DefaultMaxKnownTargets, int maxKnownPerTarget = AccountAttemptTracker.DefaultMaxKnownPerTarget)
     {
+        public const int DefaultMaxKnownTargets = 100_000;
+        public const int DefaultMaxKnownPerTarget = 5;
+        private readonly int _maxKnownTargets = Math.Max(1, maxKnownTargets);
+        private readonly int _maxKnownPerTarget = Math.Max(1, maxKnownPerTarget);
+
         private sealed class Bucket
         {
             public readonly List<long> Stamps = [];
@@ -98,26 +103,105 @@ namespace Schuly.API.Extensions
                 bucket.Waiting = Math.Max(0, bucket.Waiting - 1);
         }
 
-        private readonly ConcurrentDictionary<string, long> _known = new();
-        private const int MaxKnown = 200_000;
-
-        /// <summary>Remembers that this key (a target and client address) signed in successfully, for <paramref name="ttl"/>.</summary>
-        public void MarkKnown(string key, TimeSpan ttl)
+        /// <summary>The known-good pairs of one target, newest first: at most <see cref="_maxKnownPerTarget"/> (bucket, expiry) entries, so it is always tiny.</summary>
+        private sealed class KnownTarget(string target)
         {
-            var now = time.GetUtcNow().UtcTicks;
-            if (_known.Count >= MaxKnown && !_known.ContainsKey(key))
-            {
-                foreach (var (k, expires) in _known)
-                    if (expires <= now)
-                        _known.TryRemove(k, out _);
-                if (_known.Count >= MaxKnown)
-                    return;
-            }
-
-            _known[key] = now + ttl.Ticks;
+            public readonly string Target = target;
+            public readonly List<(string Bucket, long Expires)> Buckets = [];
+            public LinkedListNode<KnownTarget>? Node;
         }
 
-        public bool IsKnown(string key) => _known.TryGetValue(key, out var expires) && expires > time.GetUtcNow().UtcTicks;
+        private readonly Dictionary<string, KnownTarget> _known = new();
+        private readonly LinkedList<KnownTarget> _knownOrder = new();
+        private readonly Lock _knownLock = new();
+
+        /// <summary>How many targets have known-good pairs held right now.</summary>
+        public int KnownTargetCount
+        {
+            get
+            {
+                lock (_knownLock)
+                    return _known.Count;
+            }
+        }
+
+        /// <summary>
+        /// Remembers that this client address bucket signed in successfully against this target, for <paramref name="ttl"/>. A target keeps its few most recent buckets (the oldest of them makes room),
+        /// and when too many targets are held the longest untouched one is dropped, so a new owner is always marked. The cost does not grow with the table: nothing here scans it.
+        /// </summary>
+        public void MarkKnown(string target, string bucket, TimeSpan ttl)
+        {
+            var now = time.GetUtcNow().UtcTicks;
+            lock (_knownLock)
+            {
+                if (!_known.TryGetValue(target, out var entry))
+                {
+                    if (_known.Count >= _maxKnownTargets && _knownOrder.Last is { } oldest)
+                    {
+                        _knownOrder.RemoveLast();
+                        _known.Remove(oldest.Value.Target);
+                    }
+
+                    entry = new KnownTarget(target);
+                    entry.Node = _knownOrder.AddFirst(entry);
+                    _known[target] = entry;
+                }
+                else
+                {
+                    Touch(entry);
+                }
+
+                entry.Buckets.RemoveAll(b => b.Bucket == bucket || b.Expires <= now);
+                entry.Buckets.Insert(0, (bucket, now + ttl.Ticks));
+                if (entry.Buckets.Count > _maxKnownPerTarget)
+                    entry.Buckets.RemoveRange(_maxKnownPerTarget, entry.Buckets.Count - _maxKnownPerTarget);
+            }
+        }
+
+        public bool IsKnown(string target, string bucket)
+        {
+            var now = time.GetUtcNow().UtcTicks;
+            lock (_knownLock)
+            {
+                if (!_known.TryGetValue(target, out var entry))
+                    return false;
+
+                Touch(entry);
+                entry.Buckets.RemoveAll(b => b.Expires <= now);
+                if (entry.Buckets.Count == 0)
+                {
+                    Drop(entry);
+                    return false;
+                }
+
+                return entry.Buckets.Exists(b => b.Bucket == bucket);
+            }
+        }
+
+        private void Touch(KnownTarget entry)
+        {
+            _knownOrder.Remove(entry.Node!);
+            _knownOrder.AddFirst(entry.Node!);
+        }
+
+        private void Drop(KnownTarget entry)
+        {
+            _knownOrder.Remove(entry.Node!);
+            _known.Remove(entry.Target);
+        }
+
+        private void SweepKnown(long now)
+        {
+            lock (_knownLock)
+            {
+                foreach (var entry in _known.Values.ToList())
+                {
+                    entry.Buckets.RemoveAll(b => b.Expires <= now);
+                    if (entry.Buckets.Count == 0)
+                        Drop(entry);
+                }
+            }
+        }
 
         public void Refund(string key, long stamp)
         {
@@ -137,6 +221,7 @@ namespace Schuly.API.Extensions
             if (Interlocked.CompareExchange(ref _lastSweep, now, last) != last)
                 return;
 
+            SweepKnown(now);
             foreach (var (key, bucket) in _buckets)
             {
                 lock (bucket)
@@ -250,7 +335,8 @@ namespace Schuly.API.Extensions
             var window = TimeSpan.FromMinutes(Math.Max(1, limits.PerAccountWindowMinutes));
             var hour = TimeSpan.FromHours(1);
             var group = rule.Kind == SignInRouteKind.Mail ? "mail" : rule.Path.ToLowerInvariant();
-            var localKey = $"{group}:{target}:{RateLimitingExtensions.ClientKey(context.Connection.RemoteIpAddress)}";
+            var client = RateLimitingExtensions.ClientKey(context.Connection.RemoteIpAddress);
+            var localKey = $"{group}:{target}:{client}";
             var globalKey = $"{group}:{target}";
 
             if (tracker.TryReserve(localKey, limits.PerAccountAttempts, window, out var retryAfter) is not { } localStamp)
@@ -279,7 +365,7 @@ namespace Schuly.API.Extensions
                 // and not the (target, address) pairs that signed in before, so an attacker's steady stream cannot lock the owner out of their usual device.
                 var step = TimeSpan.FromMilliseconds(Math.Max(0, limits.DelayStepMilliseconds));
                 var max = TimeSpan.FromSeconds(Math.Max(0, limits.DelayMaxSeconds));
-                var known = tracker.IsKnown("good:" + localKey);
+                var known = tracker.IsKnown(globalKey, client);
                 if (tracker.ReserveSlot(globalKey, hour, limits.AllAddressesFailuresPerHour, step, max, limits.DelayQueueLength, known, out var wait, out var queueFull) is not { } admitted)
                 {
                     tracker.Refund(localKey, localStamp);
@@ -306,7 +392,7 @@ namespace Schuly.API.Extensions
             {
                 tracker.Refund(localKey, localStamp);
                 tracker.Refund(globalKey, globalStamp);
-                tracker.MarkKnown("good:" + localKey, KnownGoodLifetime);
+                tracker.MarkKnown(globalKey, client, KnownGoodLifetime);
             }
         }
 
