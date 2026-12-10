@@ -9,6 +9,7 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
+import { ExternalProviders } from '../../shared/external-providers';
 import { PRIVACY_NOTICE } from '../../core/privacy-notice';
 import { takeReturnUrl } from '../../core/return-url';
 import { AuthStore, authErrorMessage } from '../../stores/auth.store';
@@ -29,6 +30,7 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
     HlmSpinner,
     AuthLayout,
     ConfirmEmail,
+    ExternalProviders,
     TranslatePipe,
   ],
   template: `
@@ -99,6 +101,7 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
               >.
             </p>
           </form>
+          <app-external-providers />
         </div>
       </section>
       <p class="text-muted-foreground text-center text-sm">

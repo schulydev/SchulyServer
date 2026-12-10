@@ -52,6 +52,12 @@ registry - no DLL baked into the image).
    link-local targets. The update that introduced this deleted all earlier app connections; users
    connect their apps again.
 
+## Sign in with Apple (optional)
+
+Set `APPLE_CLIENT_ID` (the Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the text of the `.p8` key, line breaks written as `\n`) in `.env`, then recreate the backend.
+Left empty, Apple is off and the web app shows no Apple button. At Apple, the return URL is `https://<API_HOST>/auth/external/apple/callback`. The backend makes and renews Apple's client
+secret itself. Steps and details: `docs/setup/configuration.md`, "Sign in with Apple".
+
 ## Helply's workspace (optional sandbox)
 
 Helply can run code (Python with pandas, numpy, openpyxl, pypdf, pdfplumber and matplotlib) on the

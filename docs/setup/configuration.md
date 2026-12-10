@@ -75,7 +75,7 @@ or unlink providers under **Settings → Security** in the web app.
 | Key | Purpose |
 |---|---|
 | `ExternalLogin:Providers:<key>:DisplayName` | Button label. Defaults to the key. |
-| `ExternalLogin:Providers:<key>:IconUrl` | Button icon: any image URL, or a path the server serves. When empty, Google (`https://accounts.google.com`) and Microsoft (`login.microsoftonline.com`, `login.live.com`) authorities get their logo. |
+| `ExternalLogin:Providers:<key>:IconUrl` | Button icon: any image URL, or a path the server serves. When empty, Google (`https://accounts.google.com`), Microsoft (`login.microsoftonline.com`, `login.live.com`) and Apple (`https://appleid.apple.com`) authorities get their logo. |
 | `ExternalLogin:Providers:<key>:Authority` | The issuer, such as `https://accounts.google.com`. Must be `https://` outside Development. |
 | `ExternalLogin:Providers:<key>:ClientId`, `ClientSecret` | The client the provider issued. Leave out the secret for a public client. |
 | `ExternalLogin:Providers:<key>:Scopes` | Defaults to `openid profile email`. |
@@ -93,6 +93,26 @@ or unlink providers under **Settings → Security** in the web app.
 
 At each provider, register `https://<API_HOST>/auth/external/<key>/callback` as the redirect URI. Every
 link stores the key, so don't rename it later.
+
+#### Sign in with Apple
+
+Apple needs three extra values and a form-post callback, which the server handles. In the Apple Developer account:
+
+1. Under **Identifiers**, open your primary App ID and enable **Sign in with Apple**.
+2. Register a **Services ID** (for example `ch.example.schuly.web`) and enable **Sign in with Apple** on it. Add your domain and the return URL `https://<your-host>/auth/external/apple/callback`. Apple requires https and doesn't accept `localhost`.
+3. Under **Keys**, create a key with **Sign in with Apple** enabled and download the `.p8` file. Apple lets you download it once.
+4. Note your **Team ID** (Membership) and the key's **Key ID**.
+
+Then set these in `deploy/.env` (the compose file passes them on as `ExternalLogin__Providers__apple__*`):
+
+| Variable | Value |
+|---|---|
+| `APPLE_CLIENT_ID` | The Services ID. Leave it empty to turn Apple off. |
+| `APPLE_TEAM_ID` | The 10-character Team ID. |
+| `APPLE_KEY_ID` | The key's ID. |
+| `APPLE_PRIVATE_KEY` | The whole text of the `.p8` file, with line breaks written as `\n`. Keep it secret. |
+
+The server signs Apple's client secret from the key itself and renews it before it runs out (it lasts 30 days), so nothing expires by hand. The web app lists Apple first on the sign-in and register pages, and Apple creates accounts (`AllowSignUp` is on), subject to the Switzerland limit below. Apple only sends the user's name the first time, and a hidden address (`@privaterelay.appleid.com`) works like any other verified address. `ExternalLogin__AllowedReturnUrls__0` and `__1` (`https://<API_HOST>/login`, `/settings`) and `ExternalLogin__CallbackBaseUrl` are set in `config/backend.env`.
 
 ### Email (SMTP)
 
@@ -329,7 +349,7 @@ The web app and the mobile app show the sign-up notice, including that absence r
 Set `SignUp:SwitzerlandOnly` to `true` (`SignUp__SwitzerlandOnly=true` in `config/backend.env`) to accept new accounts only from Swiss networks. It's off by default.
 
 - Password sign-ups from other networks get an error. The server only compares the address with a built-in list, and doesn't store or log it.
-- OIDC providers can't create accounts, whatever `AllowSignUp` says. Accounts that already linked a provider keep using it.
+- Provider sign-ups follow the same rule: a first sign-in that would create an account from outside a Swiss network is refused, whatever `AllowSignUp` says. Accounts that already exist sign in with a provider from anywhere.
 - Existing accounts keep working from anywhere. Private mode has no account, so this doesn't affect it.
 - Users also confirm "I attend a school in Switzerland." The server stores the time on the account, and private mode stores it on the device. With the setting off, nobody is asked. The confirmation doesn't replace the network check.
 - New school connections only reach `.ch` hosts and `www.schul-netz.com`. This covers linking in account mode and the sign-in routes in private mode. Accounts already linked keep working. It doesn't cover Microsoft accounts, which aren't tied to a school.

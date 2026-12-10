@@ -345,7 +345,8 @@
       "linked_to_another_account": "Diese Anmeldung gehört schon zu einem anderen Schuly-Konto.",
       "provider_already_linked": "Dieser Anbieter ist schon mit deinem Konto verknüpft.",
       "external_login_failed": "Die Anmeldung mit diesem Anbieter hat nicht geklappt. Versuch es nochmals.",
-      "email_not_verified": "Dieser Anbieter hat deine E-Mail-Adresse nicht bestätigt, darum wurde kein Konto erstellt. Bestätige sie zuerst dort oder erstelle ein Konto mit deiner E-Mail."
+      "email_not_verified": "Dieser Anbieter hat deine E-Mail-Adresse nicht bestätigt, darum wurde kein Konto erstellt. Bestätige sie zuerst dort oder erstelle ein Konto mit deiner E-Mail.",
+      "sign_up_refused": "Neue Schuly-Konten können nur aus einem Netzwerk in der Schweiz erstellt werden."
     },
     "tooMany": "Zu viele Versuche. Warte eine Minute und versuch es nochmals.",
     "unreachable": "Schuly ist gerade nicht erreichbar.",
