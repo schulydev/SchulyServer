@@ -11,6 +11,13 @@ namespace Schuly.API.Extensions
             return webHost.ConfigureKestrel(options => Apply(options, limits));
         }
 
+        /// <summary>Raises the body limit for the current request. Only possible before the body is read.</summary>
+        public static void RaiseBodyLimit(HttpContext context, long bytes)
+        {
+            if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } feature)
+                feature.MaxRequestBodySize = bytes;
+        }
+
         public static void Apply(KestrelServerOptions options, RateLimitOptions limits)
         {
             options.AddServerHeader = false;

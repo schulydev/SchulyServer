@@ -36,12 +36,6 @@ namespace Schuly.API.Extensions
 
     public static class RateLimitingExtensions
     {
-        private static readonly HashSet<string> SecretRoutes = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "/auth/login", "/auth/register", "/auth/password/forgot", "/auth/password/reset", "/auth/email/verify", "/auth/email/verify-code", "/auth/email/resend-code",
-            "/auth/2fa/verify", "/auth/2fa/step-up/verify", "/auth/external/exchange", "/auth/magic-link", "/auth/magic-link/verify",
-        };
-
         public static IServiceCollection AddSchulyRateLimiting(this IServiceCollection services, IConfiguration? configuration = null)
         {
             if (configuration is not null)
@@ -162,7 +156,7 @@ namespace Schuly.API.Extensions
                     return RateLimitPartition.GetNoLimiter("none");
 
                 var path = NormalizePath(context.Request.Path.Value);
-                if (SecretRoutes.Contains(path))
+                if (SignInRoutes.Find(path) is not null || (SignInRoutes.IpOnly.Contains(path) && path != "/auth/refresh"))
                     return Fixed($"signin-secret:{ClientKey(context.Connection.RemoteIpAddress)}", limits.PerIpPerMinute);
                 if (path == "/auth/refresh")
                     return Fixed($"signin-refresh:{ClientKey(context.Connection.RemoteIpAddress)}", limits.RefreshPerIpPerMinute);
@@ -184,7 +178,7 @@ namespace Schuly.API.Extensions
             });
             var concurrency = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 IsStateless(NormalizePath(context.Request.Path.Value))
-                    ? RateLimitPartition.GetConcurrencyLimiter($"anon-concurrency:{ClientKey(context.Connection.RemoteIpAddress)}", _ => new ConcurrencyLimiterOptions { PermitLimit = limits.ConcurrentPerIp, QueueLimit = 0 })
+                    ? RateLimitPartition.GetConcurrencyLimiter($"anon-concurrency:{ClientKey(context.Connection.RemoteIpAddress)}", _ => new ConcurrencyLimiterOptions { PermitLimit = limits.ConcurrentPerIp, QueueLimit = limits.QueuePerIp, QueueProcessingOrder = QueueProcessingOrder.OldestFirst })
                     : RateLimitPartition.GetNoLimiter("none"));
             return PartitionedRateLimiter.CreateChained(rates, concurrency);
         }

@@ -128,14 +128,16 @@ Every limit lives under the `RateLimits` section (environment variables use `__`
 |---|---|---|
 | `PerUserPerMinute` | 600 | Everything a signed-in user does (sliding window). Without a session the client address is used. API keys are not counted here. |
 | `PerIpPerMinute` | 1200 | Everything from one client address, signed in or not (sliding window), so many accounts or keys behind one address cannot add up past the per-user limit. |
-| `SignIn:PerIpPerMinute` | 10 | Per address, on `/auth/login`, `register`, `password/forgot`, `password/reset`, `email/verify`, `email/verify-code`, `email/resend-code`, `2fa/verify`, `2fa/step-up/verify`, `external/exchange`. |
+| `SignIn:PerIpPerMinute` | 30 | Per address, on every sign-in route: `/auth/login`, `register`, `password/forgot`, `password/reset`, `email/verify`, `email/verify-code`, `email/resend-code`, `2fa/verify`, `2fa/step-up/verify`, `external/exchange`, `magic-link`, `magic-link/verify`. |
 | `SignIn:RefreshPerIpPerMinute` | 60 | Per address, on `/auth/refresh`. |
-| `SignIn:PerAccountAttempts` / `PerAccountWindowMinutes` | 5 / 15 | Per target (the normalized sign-in identifier, mail address or two-factor challenge) across all addresses. Sign-in and code routes count failures only; routes that send a mail count every request. The refusal is the same whether or not the account exists. |
-| `Anonymous:CredentialPerIpPerMinute` | 10 | Private-mode proxy routes that carry a school password: a POST under `/api/plugins/{plugin}/stateless/` whose last segment is in `Anonymous:CredentialRouteSuffixes` (default `login`, `data`). Matched by route shape, so a new plugin is covered without a code change as long as it follows that convention. |
-| `Anonymous:DataPerIpPerMinute` | 60 | Every other `/api/plugins/{plugin}/stateless/**` route. |
-| `Anonymous:DownloadPerIpPerMinute` | 30 | Stateless routes with a `download` path segment. |
+| `SignIn:PerAccountAttempts` / `PerAccountWindowMinutes` | 5 / 15 | Per target and address (hard 429): the normalized identifier, mail address, token or two-factor challenge of the same sign-in route, together with the client address. Secret checks count failures only; mail routes (`register`, `password/forgot`, `email/resend-code`, `magic-link`) count every request. Because the address is part of the key, someone elsewhere cannot lock the real owner out. The refusal is the same whether or not the account exists. |
+| `SignIn:AllAddressesFailuresPerHour` / `DelayStepMilliseconds` / `DelayMaxSeconds` | 30 / 1000 / 5 | Per target across all addresses: past this many failures an hour, each further attempt is delayed (one step per attempt over, up to the maximum) but never refused. |
+| `SignIn:MailPerTargetPerHour` | 20 | Per mail target across all addresses, hard 429. |
+| `Anonymous:CredentialPerIpPerMinute` | 30 | Private-mode proxy routes that carry a school password: a POST under `/api/plugins/{plugin}/stateless/` whose last segment is in `Anonymous:CredentialRouteSuffixes` (default `login`, `data`). Matched by route shape, so a new plugin is covered without a code change as long as it follows that convention. |
+| `Anonymous:DataPerIpPerMinute` | 600 | Every other `/api/plugins/{plugin}/stateless/**` route. One private-mode refresh is about 8 requests, and a school shares one address. |
+| `Anonymous:DownloadPerIpPerMinute` | 120 | Stateless routes with a `download` path segment. |
 | `Anonymous:GeneralPerIpPerMinute` | 120 | Other anonymous routes: `/api/app`, `/api/app/school-systems`, linking callback and icons. |
-| `Anonymous:ConcurrentPerIp` | 6 | Stateless requests one address may have running at once. |
+| `Anonymous:ConcurrentPerIp` / `QueuePerIp` | 32 / 32 | Stateless requests one address may have running at once. The next 32 wait their turn (oldest first); only requests beyond that get a 429. |
 | `Expensive:ExportPerHour` | 3 | Per user, `GET /api/Auth/me/export`. |
 | `Expensive:SyncPerWindow` / `SyncWindowMinutes` | 6 / 10 | Per user, `GET /api/Auth/sync`. |
 | `Expensive:DownloadsPerMinute` | 60 | Per user, document and Helply attachment downloads. |
@@ -144,9 +146,10 @@ Every limit lives under the `RateLimits` section (environment variables use `__`
 | `ApiKeys:PerKeyPerMinute` / `PerKeyPerDay` | 120 / 10000 | Per API key. |
 | `ApiKeys:CreatePerHour` | 10 | Per user, creating API keys. |
 | `MaxRequestBodyBytes` | 1048576 | Largest request body Kestrel accepts. The upload actions (documents, avatars, Helply attachments, plugin uploads) set their own larger limits. |
+| `McpMaxRequestBodyBytes` | 10485760 | Largest request body on `/mcp`, so tools that send mail or OneNote pages with content are not cut off. |
 | `RequestHeadersTimeoutSeconds` | 15 | How long a client may take to send its request headers. |
 
-Clients behind one shared address (a school network) share the per-address limits, so raise `SignIn:PerIpPerMinute` and `Anonymous:*` if many people there sign in at the same time. The server does not cap concurrent calls per upstream school host; that would need the plugins to report the target host.
+Clients behind one shared address (a school network) share the per-address limits. The defaults leave room for a class refreshing together; raise `SignIn:PerIpPerMinute` and `Anonymous:*` if a whole school does. The per-target limits, not the per-address ones, are the real protection against password guessing. The server does not cap concurrent calls per upstream school host; that would need the plugins to report the target host.
 
 ## Document storage (S3)
 
