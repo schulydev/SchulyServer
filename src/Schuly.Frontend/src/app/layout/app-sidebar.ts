@@ -2,7 +2,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideCalendarDays, lucideChartColumn, lucideFileText, lucideHardDrive, lucideLayoutDashboard, lucideMail, lucideMessagesSquare, lucideNotebook, lucidePlug, lucideUserX } from '@ng-icons/lucide';
+import { lucideCalendarDays, lucideChartColumn, lucideFileText, lucideHardDrive, lucideKeyRound, lucideLayoutDashboard, lucideMail, lucideMessagesSquare, lucideNotebook, lucidePlug, lucideUserX } from '@ng-icons/lucide';
 import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
 import { LinkedAccountsStore } from '../stores/linked-accounts.store';
 import { NavUser } from './nav-user';
@@ -19,7 +19,7 @@ interface NavItem {
 @Component({
   selector: 'app-sidebar',
   imports: [HlmSidebarImports, NgIcon, RouterLink, RouterLinkActive, NavUser, TranslatePipe],
-  providers: [provideIcons({ lucideLayoutDashboard, lucideChartColumn, lucideCalendarDays, lucideUserX, lucideFileText, lucideHardDrive, lucideMail, lucideMessagesSquare, lucideNotebook, lucidePlug })],
+  providers: [provideIcons({ lucideLayoutDashboard, lucideChartColumn, lucideCalendarDays, lucideUserX, lucideFileText, lucideHardDrive, lucideKeyRound, lucideMail, lucideMessagesSquare, lucideNotebook, lucidePlug })],
   template: `
     <hlm-sidebar collapsible="icon" role="complementary" [attr.aria-label]="'nav.sidebar' | translate">
       <div hlmSidebarHeader class="border-b">
@@ -80,10 +80,16 @@ export class AppSidebar {
     ],
   };
 
+  private readonly developerGroup = {
+    label: 'nav.developer',
+    items: [{ title: 'nav.api', url: '/developer/api', icon: 'lucideKeyRound' }],
+  };
+
   protected readonly groups = computed<{ label: string; items: NavItem[] }[]>(() => [
     ...this.schoolGroups,
     ...this.linked.navGroups().map((group) => ({ label: group.label, items: group.items })),
     this.aiGroup,
+    this.developerGroup,
   ]);
 
   private readonly schoolGroups: { label: string; items: NavItem[] }[] = [

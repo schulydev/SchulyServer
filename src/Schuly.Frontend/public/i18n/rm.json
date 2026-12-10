@@ -67,7 +67,9 @@
     "home": "Entrada",
     "school": "Scola",
     "ai": "IA",
-    "logOut": "Sortir"
+    "logOut": "Sortir",
+    "api": "API",
+    "developer": "Sviluppaders"
   },
   "absences": {
     "absent": "Absent",
@@ -1195,16 +1197,6 @@
     "intro": "Collia assistents IA sco Claude, ChatGPT e Cursor cun tias datas Schuly.",
     "serverUrl": "URL dal server",
     "serverUrlHint": "Agiuntescha questa adressa en tia app d'IA sco server MCP a distanza.",
-    "troubleshooting": "Schliar problems",
-    "trouble": {
-      "reset": "Per cumenzar da nov, stizza l'annunzia memorisada e collia danovamain. En Claude Code exequeschas ti /mcp e tschernas Clear authentication.",
-      "restart": "Suenter avair modifitgà ina datoteca da configuraziun, cumenza da nov u actualisescha il client, uschia ch'el legia la midada.",
-      "login": "In sbagl 401 u «Needs login» vul dir che l'annunzia en il navigatur n'è anc betg terminada. Termina ella ed emprova anc ina giada.",
-      "keyName": "Dovra exactamain il num da la clav che tes client spetga: type http, servers u mcpServers, serverUrl u httpUrl.",
-      "cloud": "Clients en il cloud sco ChatGPT e claude.ai cuntanschan mo in URL public, betg localhost.",
-      "revoked": "Clavs API revocadas u scadidas na funcziunan immediatamain betg pli.",
-      "missingTool": "Sche in utensil manca, na lubeschan las permissiuns da questa connexiun betg quai. Modifitgescha sias permissiuns survart."
-    },
     "clients": {
       "title": "Configurescha tes client",
       "description": "Tscherna l'app che ti vuls colliar.",
@@ -1212,7 +1204,7 @@
       "next": "Uschia vai vinavant.",
       "nextHint": "Tes navigatur avra {{host}} per t'annunziar e permetter l'access. Ti tschernas tge che l'app dastga vesair.",
       "useKey": "Duvrar plitost ina clav API",
-      "useKeyHint": "Creescha ina clav sutvart en la secziun Clavs API e dovra ella empè da l'annunzia en il navigatur."
+      "useKeyHint": "Creescha ina clav sin la pagina API e dovra ella empè da l'annunzia en il navigatur."
     },
     "guide": {
       "runTerminal": "Exequescha quest cumond en il terminal.",
@@ -1346,7 +1338,9 @@
       "curlHint": "Trametta la clav sco token Bearer. Questa dumonda lista tes examens e dovra la permissiun Tests.",
       "curl": "Exempel curl",
       "limits": "Mintga clav è limitada a 120 dumondas per minuta. Mintga clom vegn protocollà en l'activitad da la clav."
-    }
+    },
+    "apiHint": "Clients che na pon betg avrir in navigatur dovran ina clav API.",
+    "apiHintLink": "Crear ina clav API"
   },
   "notes": {
     "shortcut": {
@@ -1513,5 +1507,36 @@
     "unreachable": "Microsoft n'è betg cuntanschibel. Emprova pli tard anc ina giada.",
     "unsupported": "L'annunzia da Microsoft da tia scola na vegn anc betg sustegnida qua. Collia quest conto cun l'app mobila da Schuly.",
     "blocked": "La directiva da Microsoft da tia scola bloccha questa annunzia qua. Collia quest conto cun l'app mobila da Schuly."
+  },
+  "api": {
+    "tester": {
+      "title": "Empruvar ils endpoints",
+      "description": "Emprova l'API publica directamain qua. La dumonda vegn trametta dal navigatur cun tia clav, betg cun tia annunzia.",
+      "key": "Clav API",
+      "showKey": "Mussar la clav",
+      "hideKey": "Zuppentar la clav",
+      "keyHint": "La clav resta mo en la memoria da questa pagina. Ella na vegn betg memorisada e sparaschia cur che ti recargias.",
+      "loading": "Ils endpoints vegnan chargiads",
+      "loadFailed": "Il document OpenAPI n'ha betg pudì vegnir chargià.",
+      "filter": "Filtrar ils endpoints",
+      "operations": "Endpoints",
+      "noMatch": "Nagins endpoints correspundents.",
+      "needs": "Dovra la permissiun",
+      "path": "path",
+      "query": "query",
+      "required": "obligatoric",
+      "body": "Corp da la dumonda (JSON)",
+      "send": "Trametter",
+      "duration": "{{ms}} ms",
+      "response": "Resposta",
+      "curl": "Cumond curl",
+      "hint401": "La clav manca, n'è betg valida, è scrudada u vegnida revocada.",
+      "hint403": "La clav n'ha betg la permissiun necessaria per quest endpoint.",
+      "hint429": "Memia blers dumondas. Spetga in mument e prova danovamain.",
+      "needKey": "Endatescha l'emprim tia clav API.",
+      "needParam": "Il parameter {{name}} è obligatoric.",
+      "badJson": "Il corp da la dumonda n'è betg JSON valid.",
+      "networkError": "La dumonda n'è betg arrivada. Controllescha tia colliaziun e prova danovamain."
+    }
   }
 }

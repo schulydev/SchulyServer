@@ -67,7 +67,9 @@
     "home": "Start",
     "school": "Schule",
     "ai": "KI",
-    "logOut": "Abmelden"
+    "logOut": "Abmelden",
+    "api": "API",
+    "developer": "Entwickler"
   },
   "absences": {
     "absent": "Abwesend",
@@ -1195,16 +1197,6 @@
     "intro": "Verbinde KI-Assistenten wie Claude, ChatGPT und Cursor mit deinen Schuly-Daten.",
     "serverUrl": "Server-URL",
     "serverUrlHint": "Füge diese Adresse in deiner KI-App als Remote-MCP-Server hinzu.",
-    "troubleshooting": "Fehlerbehebung",
-    "trouble": {
-      "reset": "Um neu zu beginnen, lösche die gespeicherte Anmeldung und verbinde dich erneut. In Claude Code führst du /mcp aus und wählst Clear authentication.",
-      "restart": "Starte den Client nach dem Bearbeiten einer Konfigurationsdatei neu oder aktualisiere ihn, damit er die Änderung liest.",
-      "login": "Ein Fehler 401 oder «Needs login» heisst, dass die Anmeldung im Browser noch nicht fertig ist. Schliesse sie ab und versuch es nochmals.",
-      "keyName": "Verwende genau den Schlüsselnamen, den dein Client erwartet: type http, servers oder mcpServers, serverUrl oder httpUrl.",
-      "cloud": "Cloud-Clients wie ChatGPT und claude.ai erreichen nur eine öffentliche URL, nicht localhost.",
-      "revoked": "Widerrufene oder abgelaufene API-Schlüssel funktionieren sofort nicht mehr.",
-      "missingTool": "Fehlt ein Werkzeug, erlauben es die Berechtigungen dieser Verbindung nicht. Bearbeite ihre Berechtigungen oben."
-    },
     "clients": {
       "title": "Richte deinen Client ein",
       "description": "Wähle die App, die du verbinden willst.",
@@ -1212,7 +1204,7 @@
       "next": "So geht es weiter.",
       "nextHint": "Dein Browser öffnet {{host}}, damit du dich anmeldest und den Zugriff erlaubst. Du wählst, was die App sehen darf.",
       "useKey": "Stattdessen einen API-Schlüssel verwenden",
-      "useKeyHint": "Erstelle unten unter API-Schlüssel einen Schlüssel und verwende ihn statt der Anmeldung im Browser."
+      "useKeyHint": "Erstelle auf der API-Seite einen Schlüssel und verwende ihn statt der Anmeldung im Browser."
     },
     "guide": {
       "runTerminal": "Führe diesen Befehl im Terminal aus.",
@@ -1346,7 +1338,9 @@
       "curlHint": "Sende den Schlüssel als Bearer-Token. Dieser Aufruf listet deine Prüfungen und braucht die Berechtigung Prüfungen.",
       "curl": "curl-Beispiel",
       "limits": "Jeder Schlüssel ist auf 120 Anfragen pro Minute begrenzt. Jeder Aufruf erscheint in der Aktivität des Schlüssels."
-    }
+    },
+    "apiHint": "Clients, die keinen Browser öffnen können, verwenden einen API-Schlüssel.",
+    "apiHintLink": "API-Schlüssel erstellen"
   },
   "notes": {
     "shortcut": {
@@ -1513,5 +1507,36 @@
     "unreachable": "Microsoft ist gerade nicht erreichbar. Versuch es später nochmals.",
     "unsupported": "Die Microsoft-Anmeldung deiner Schule wird hier noch nicht unterstützt. Verknüpfe dieses Konto mit der Schuly-App auf dem Handy.",
     "blocked": "Die Microsoft-Richtlinie deiner Schule blockiert diese Anmeldung hier. Verknüpfe dieses Konto mit der Schuly-App auf dem Handy."
+  },
+  "api": {
+    "tester": {
+      "title": "Endpunkte testen",
+      "description": "Probiere die öffentliche API direkt hier aus. Die Anfrage geht von deinem Browser aus, mit deinem Schlüssel und nicht mit deiner Anmeldung.",
+      "key": "API-Schlüssel",
+      "showKey": "Schlüssel anzeigen",
+      "hideKey": "Schlüssel verbergen",
+      "keyHint": "Der Schlüssel bleibt nur in dieser Seite im Speicher. Er wird nicht gespeichert und verschwindet beim Neuladen.",
+      "loading": "Endpunkte werden geladen",
+      "loadFailed": "Das OpenAPI-Dokument konnte nicht geladen werden.",
+      "filter": "Endpunkte filtern",
+      "operations": "Endpunkte",
+      "noMatch": "Keine passenden Endpunkte.",
+      "needs": "Braucht die Berechtigung",
+      "path": "Pfad",
+      "query": "Abfrage",
+      "required": "erforderlich",
+      "body": "Anfrage-Body (JSON)",
+      "send": "Senden",
+      "duration": "{{ms}} ms",
+      "response": "Antwort",
+      "curl": "curl-Befehl",
+      "hint401": "Der Schlüssel fehlt oder ist ungültig, abgelaufen oder widerrufen.",
+      "hint403": "Dem Schlüssel fehlt die nötige Berechtigung für diesen Endpunkt.",
+      "hint429": "Zu viele Anfragen. Warte kurz und versuch es nochmals.",
+      "needKey": "Gib zuerst deinen API-Schlüssel ein.",
+      "needParam": "Der Parameter {{name}} ist erforderlich.",
+      "badJson": "Der Anfrage-Body ist kein gültiges JSON.",
+      "networkError": "Die Anfrage ist nicht angekommen. Prüfe deine Verbindung und versuch es nochmals."
+    }
   }
 }

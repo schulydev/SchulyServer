@@ -67,7 +67,9 @@
     "home": "Home",
     "school": "Scuola",
     "ai": "IA",
-    "logOut": "Esci"
+    "logOut": "Esci",
+    "api": "API",
+    "developer": "Sviluppatori"
   },
   "absences": {
     "absent": "Assente",
@@ -1195,16 +1197,6 @@
     "intro": "Collega assistenti IA come Claude, ChatGPT e Cursor ai tuoi dati Schuly.",
     "serverUrl": "URL del server",
     "serverUrlHint": "Aggiungi questo indirizzo alla tua app di IA come server MCP remoto.",
-    "troubleshooting": "Risoluzione dei problemi",
-    "trouble": {
-      "reset": "Per ricominciare, cancella l'accesso salvato e collegati di nuovo. In Claude Code esegui /mcp e scegli Clear authentication.",
-      "restart": "Dopo aver modificato un file di configurazione, riavvia o aggiorna il client perché legga la modifica.",
-      "login": "Un errore 401 o «Needs login» significa che l'accesso nel browser non è ancora finito. Completalo e riprova.",
-      "keyName": "Usa esattamente il nome della chiave che il client si aspetta: type http, servers o mcpServers, serverUrl o httpUrl.",
-      "cloud": "I client cloud come ChatGPT e claude.ai raggiungono solo un URL pubblico, non localhost.",
-      "revoked": "Le chiavi API revocate o scadute smettono subito di funzionare.",
-      "missingTool": "Se manca uno strumento, i permessi di quella connessione non lo consentono. Modifica i permessi sopra."
-    },
     "clients": {
       "title": "Configura il tuo client",
       "description": "Scegli l'app che vuoi collegare.",
@@ -1212,7 +1204,7 @@
       "next": "Cosa succede poi.",
       "nextHint": "Il browser apre {{host}} per accedere e approvare l'accesso. Scegli tu cosa può vedere l'app.",
       "useKey": "Usa invece una chiave API",
-      "useKeyHint": "Crea una chiave nella sezione Chiavi API qui sotto e usala al posto dell'accesso nel browser."
+      "useKeyHint": "Crea una chiave nella pagina API e usala al posto dell'accesso nel browser."
     },
     "guide": {
       "runTerminal": "Esegui questo comando nel terminale.",
@@ -1346,7 +1338,9 @@
       "curlHint": "Invia la chiave come token Bearer. Questa chiamata elenca i tuoi esami e richiede l'ambito Verifiche.",
       "curl": "Esempio curl",
       "limits": "Ogni chiave è limitata a 120 richieste al minuto. Ogni chiamata compare nell'attività della chiave."
-    }
+    },
+    "apiHint": "I client che non possono aprire un browser usano una chiave API.",
+    "apiHintLink": "Crea una chiave API"
   },
   "notes": {
     "shortcut": {
@@ -1513,5 +1507,36 @@
     "unreachable": "Impossibile raggiungere Microsoft. Riprova più tardi.",
     "unsupported": "L'accesso Microsoft della tua scuola non è ancora supportato qui. Collega questo account con l'app mobile Schuly.",
     "blocked": "La policy Microsoft della tua scuola blocca questo accesso qui. Collega questo account con l'app mobile Schuly."
+  },
+  "api": {
+    "tester": {
+      "title": "Prova gli endpoint",
+      "description": "Prova l'API pubblica direttamente qui. La richiesta parte dal tuo browser con la tua chiave, non con il tuo accesso.",
+      "key": "Chiave API",
+      "showKey": "Mostra la chiave",
+      "hideKey": "Nascondi la chiave",
+      "keyHint": "La chiave resta in memoria solo in questa pagina. Non viene salvata e sparisce al ricaricamento.",
+      "loading": "Caricamento degli endpoint",
+      "loadFailed": "Impossibile caricare il documento OpenAPI.",
+      "filter": "Filtra gli endpoint",
+      "operations": "Endpoint",
+      "noMatch": "Nessun endpoint corrispondente.",
+      "needs": "Richiede il permesso",
+      "path": "percorso",
+      "query": "query",
+      "required": "obbligatorio",
+      "body": "Corpo della richiesta (JSON)",
+      "send": "Invia",
+      "duration": "{{ms}} ms",
+      "response": "Risposta",
+      "curl": "Comando curl",
+      "hint401": "La chiave manca, non è valida, è scaduta o è stata revocata.",
+      "hint403": "La chiave non ha il permesso necessario per questo endpoint.",
+      "hint429": "Troppe richieste. Attendi un momento e riprova.",
+      "needKey": "Inserisci prima la tua chiave API.",
+      "needParam": "Il parametro {{name}} è obbligatorio.",
+      "badJson": "Il corpo della richiesta non è un JSON valido.",
+      "networkError": "La richiesta non è arrivata. Controlla la connessione e riprova."
+    }
   }
 }
