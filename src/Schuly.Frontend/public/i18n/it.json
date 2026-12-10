@@ -345,7 +345,8 @@
       "linked_to_another_account": "Questo accesso appartiene già a un altro account Schuly.",
       "provider_already_linked": "Questo provider è già collegato al tuo account.",
       "external_login_failed": "L'accesso con questo provider non ha funzionato. Riprova.",
-      "email_not_verified": "Questo provider non ha confermato il tuo indirizzo e-mail, quindi non è stato creato nessun account. Confermalo prima lì o crea un account con la tua e-mail."
+      "email_not_verified": "Questo provider non ha confermato il tuo indirizzo e-mail, quindi non è stato creato nessun account. Confermalo prima lì o crea un account con la tua e-mail.",
+      "sign_up_refused": "I nuovi account Schuly possono essere creati solo da una rete in Svizzera."
     },
     "tooMany": "Troppi tentativi. Aspetta un minuto e riprova.",
     "unreachable": "Schuly non è raggiungibile al momento.",

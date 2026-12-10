@@ -1,5 +1,6 @@
 using System.Net;
 using Toamaisutaa.Abstractions;
+using Toamaisutaa.AspNetCore;
 
 namespace Schuly.API.SignUp
 {
@@ -7,22 +8,21 @@ namespace Schuly.API.SignUp
     {
         public static bool SwitzerlandOnly(this IConfiguration configuration) => configuration.GetValue<bool>("SignUp:SwitzerlandOnly");
 
-        /// <summary>
-        /// A first sign-in through an OIDC provider would create an account without passing the gate, and the library can't tell that apart from a returning user
-        /// in time to check the address. So provider sign-ups stay off; accounts that already linked a provider keep using it from anywhere.
-        /// </summary>
-        // ponytail: Swiss users register with a password first and link the provider afterwards. Decorate IUserStore.CreateAsync if direct OIDC sign-up is ever needed.
+        /// <summary>Makes provider sign-ups follow the same network rule as password sign-ups when <c>SignUp:SwitzerlandOnly</c> is on.</summary>
         public static IServiceCollection AddSwissExternalSignUpLimit(this IServiceCollection services, IConfiguration configuration)
         {
             if (configuration.SwitzerlandOnly())
-                services.PostConfigure<ToamaisutaaExternalLoginOptions>(options =>
-                {
-                    foreach (var provider in options.Providers.Values)
-                        provider.AllowSignUp = false;
-                });
+                services.AddSingleton<IExternalSignUpGate, SwissExternalSignUpGate>();
 
             return services;
         }
+    }
+
+    /// <summary>Asked by the library right before a new account is created from a provider sign-in. Returning users and linking never reach it, so existing accounts sign in from anywhere.</summary>
+    public sealed class SwissExternalSignUpGate : IExternalSignUpGate
+    {
+        public ValueTask<ExternalSignUpDecision> DecideAsync(HttpContext context, string providerKey, ExternalUserProfile profile, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(SwissSignUpGate.IsSwiss(context.Connection.RemoteIpAddress) ? ExternalSignUpDecision.Allow() : ExternalSignUpDecision.Deny(SwissSignUpGate.Message));
     }
 
     /// <summary>

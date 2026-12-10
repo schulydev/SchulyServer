@@ -345,7 +345,8 @@
       "linked_to_another_account": "Questa annunzia tutga gia tar in auter conto Schuly.",
       "provider_already_linked": "Quest purschider è gia collià cun tes conto.",
       "external_login_failed": "L'annunzia cun quest purschider n'ha betg funcziunà. Emprova anc ina giada.",
-      "email_not_verified": "Quest purschider n’ha betg confermà tia adressa d’e-mail, perquai n’è nagin conto vegnì creà. Conferma l’adressa l’emprim là u creescha in conto cun tia e-mail."
+      "email_not_verified": "Quest purschider n’ha betg confermà tia adressa d’e-mail, perquai n’è nagin conto vegnì creà. Conferma l’adressa l’emprim là u creescha in conto cun tia e-mail.",
+      "sign_up_refused": "Novs contos Schuly pon vegnir creads mo or d'ina rait en Svizra."
     },
     "tooMany": "Memia bleras emprovas. Spetga ina minuta ed emprova anc ina giada.",
     "unreachable": "Schuly n'è per il mument betg cuntanschibel.",

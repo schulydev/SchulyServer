@@ -14,11 +14,9 @@ import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmInputOtpImports } from '@spartan-ng/helm/input-otp';
-import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
-import { firstValueFrom } from 'rxjs';
-import { AuthApi, SignInProvider } from '../../core/auth-api';
-import { beginExternalSignIn, externalError, takePending } from '../../core/external-sign-in';
+import { ExternalProviders } from '../../shared/external-providers';
+import { externalError, takePending } from '../../core/external-sign-in';
 import { rememberReturnUrl, takeReturnUrl } from '../../core/return-url';
 import { AuthStore, authErrorMessage } from '../../stores/auth.store';
 import { AuthLayout } from './auth-layout';
@@ -41,7 +39,7 @@ const CODE_LENGTH = 6;
     HlmInput,
     PasswordField,
     HlmInputOtpImports,
-    HlmSeparator,
+    ExternalProviders,
     HlmSpinner,
     AuthLayout,
     ConfirmEmail,
@@ -100,30 +98,7 @@ const CODE_LENGTH = 6;
                 {{ 'auth.continue' | translate }}
               </button>
             </form>
-            @if (providers().length) {
-              <div class="my-4 flex items-center gap-3">
-                <hlm-separator class="flex-1" />
-                <span class="text-muted-foreground text-xs">{{ 'auth.login.or' | translate }}</span>
-                <hlm-separator class="flex-1" />
-              </div>
-              <div class="flex flex-col gap-2">
-                @for (provider of providers(); track provider.key) {
-                  <button
-                    hlmBtn
-                    variant="outline"
-                    size="lg"
-                    type="button"
-                    [disabled]="redirecting()"
-                    (click)="signInWith(provider.key)"
-                  >
-                    @if (provider.icon_url) {
-                      <img [src]="provider.icon_url" alt="" class="size-4" />
-                    }
-                    {{ 'auth.login.continueWith' | translate: { name: provider.display_name } }}
-                  </button>
-                }
-              </div>
-            }
+            <app-external-providers />
           } @else {
             <form [formRoot]="codeForm" class="flex flex-col gap-4">
               @if (usingRecoveryCode()) {
@@ -206,7 +181,6 @@ export class Login implements OnInit {
   readonly code = input<string>();
   readonly state = input<string>();
   readonly failure = input<string>(undefined, { alias: 'error' });
-  private readonly api = inject(AuthApi);
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
 
@@ -216,8 +190,6 @@ export class Login implements OnInit {
   protected readonly usingRecoveryCode = signal(false);
   protected readonly rememberDevice = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly providers = signal<SignInProvider[]>([]);
-  protected readonly redirecting = signal(false);
 
   private readonly credentialsModel = signal({ identifier: '', password: '' });
   protected readonly credentials = form(
@@ -241,16 +213,11 @@ export class Login implements OnInit {
     if (code || failure) {
       const pending = takePending(this.state() ?? null);
       void this.router.navigate([], { queryParams: {}, replaceUrl: true });
-      if (failure) this.error.set(externalError(failure));
-      else if (!pending) this.error.set(externalError());
+      // The state comes back with every redirect; one this browser didn't start is never trusted, and the text shown is ours, never the URL's.
+      if (!pending) this.error.set(externalError());
+      else if (failure) this.error.set(externalError(failure));
       else await this.finishExternal(code!, pending.verifier);
     }
-    this.providers.set(await firstValueFrom(this.api.providers()).catch(() => []));
-  }
-
-  protected async signInWith(provider: string): Promise<void> {
-    this.redirecting.set(true);
-    await beginExternalSignIn(provider, '/login');
   }
 
   private async finishExternal(code: string, verifier: string): Promise<void> {

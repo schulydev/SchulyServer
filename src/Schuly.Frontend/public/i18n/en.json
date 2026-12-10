@@ -345,7 +345,8 @@
       "linked_to_another_account": "That sign-in already belongs to another Schuly account.",
       "provider_already_linked": "That provider is already linked to your account.",
       "external_login_failed": "Signing in with that provider did not work. Try again.",
-      "email_not_verified": "That provider hasn't confirmed your email address, so no account was created. Confirm it there first, or create an account with your email."
+      "email_not_verified": "That provider hasn't confirmed your email address, so no account was created. Confirm it there first, or create an account with your email.",
+      "sign_up_refused": "New Schuly accounts can only be created from a network in Switzerland."
     },
     "tooMany": "Too many attempts. Wait a minute and try again.",
     "unreachable": "Schuly is not reachable right now.",

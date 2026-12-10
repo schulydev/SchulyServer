@@ -31,6 +31,10 @@ namespace Schuly.API.Extensions
             services.AddToamaisutaaExternalLogin(configuration);
             services.PostConfigure<ToamaisutaaExternalLoginOptions>(options =>
             {
+                // A provider the compose file declares but the hoster left unconfigured has no client id: it is off, not a startup failure.
+                foreach (var key in options.Providers.Where(p => string.IsNullOrWhiteSpace(p.Value.ClientId)).Select(p => p.Key).ToList())
+                    options.Providers.Remove(key);
+
                 foreach (var provider in options.Providers.Values.Where(p => string.IsNullOrWhiteSpace(p.IconUrl)))
                     provider.IconUrl = BuiltInIcon(provider.Authority);
             });
@@ -66,6 +70,7 @@ namespace Schuly.API.Extensions
             {
                 "accounts.google.com" => "/sso-icons/google.png",
                 "login.microsoftonline.com" or "login.live.com" => "/sso-icons/microsoft.svg",
+                "appleid.apple.com" => "/sso-icons/apple.svg",
                 _ => null,
             }
             : null;
