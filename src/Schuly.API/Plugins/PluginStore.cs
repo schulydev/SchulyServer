@@ -52,8 +52,6 @@ namespace Schuly.API.Plugins
         public PluginManifest? Find(string name) =>
             List().FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-        public string MainDllPath(PluginManifest manifest) => Path.Combine(Directory, manifest.Dll);
-
         public async Task<PluginManifest> InstallAsync(RegistryPlugin entry, PluginRegistryClient registry, CancellationToken ct = default)
         {
             // Downloaded and checked before anything is removed, so a bad download leaves the installed version in place.

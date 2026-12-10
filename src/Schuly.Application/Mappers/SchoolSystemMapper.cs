@@ -45,20 +45,5 @@ namespace Schuly.Application.Mappers
                 Suggestions = (field.Suggestions ?? []).Select(s => new LoginFieldSuggestionDto { Label = s.Label, Value = s.Value }).ToList()
             };
         }
-
-        public static SchoolSystemLoginField ToEntity(this SchoolSystemLoginFieldDto field)
-        {
-            return new SchoolSystemLoginField
-            {
-                Key = field.Key,
-                Label = field.Label,
-                Type = field.Type,
-                Placeholder = field.Placeholder,
-                DefaultValue = field.DefaultValue,
-                Required = field.Required,
-                ReplacedByLinkedAccount = field.ReplacedByLinkedAccount,
-                Suggestions = field.Suggestions.Select(s => new SchoolSystemLoginFieldSuggestion { Label = s.Label, Value = s.Value }).ToList()
-            };
-        }
     }
 }
