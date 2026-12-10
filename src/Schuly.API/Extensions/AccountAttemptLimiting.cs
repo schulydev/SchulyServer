@@ -103,7 +103,7 @@ namespace Schuly.API.Extensions
                 bucket.Waiting = Math.Max(0, bucket.Waiting - 1);
         }
 
-        /// <summary>The known-good pairs of one target, newest first: at most <see cref="_maxKnownPerTarget"/> (bucket, expiry) entries, so it is always tiny.</summary>
+        /// <summary>The known-good pairs of one target, most recently confirmed first: at most <see cref="_maxKnownPerTarget"/> (bucket, expiry) entries, so it is always tiny.</summary>
         private sealed class KnownTarget(string target)
         {
             public readonly string Target = target;
@@ -126,7 +126,7 @@ namespace Schuly.API.Extensions
         }
 
         /// <summary>
-        /// Remembers that this client address bucket signed in successfully against this target, for <paramref name="ttl"/>. A target keeps its few most recent buckets (the oldest of them makes room),
+        /// Remembers that this client address bucket signed in successfully against this target, for <paramref name="ttl"/>. A target keeps at most a few buckets: a known one is refreshed, a new one is added only while a slot is free (expired ones free theirs),
         /// and when too many targets are held the longest untouched one is dropped, so a new owner is always marked. The cost does not grow with the table: nothing here scans it.
         /// </summary>
         public void MarkKnown(string target, string bucket, TimeSpan ttl)
@@ -151,10 +151,11 @@ namespace Schuly.API.Extensions
                     Touch(entry);
                 }
 
+                var existing = entry.Buckets.Exists(b => b.Bucket == bucket && b.Expires > now);
+                // Expired entries go first and free their slots; a bucket already held is refreshed and moved to the front; a new bucket never pushes out a live one, so it is simply not added when the list is full.
                 entry.Buckets.RemoveAll(b => b.Bucket == bucket || b.Expires <= now);
-                entry.Buckets.Insert(0, (bucket, now + ttl.Ticks));
-                if (entry.Buckets.Count > _maxKnownPerTarget)
-                    entry.Buckets.RemoveRange(_maxKnownPerTarget, entry.Buckets.Count - _maxKnownPerTarget);
+                if (existing || entry.Buckets.Count < _maxKnownPerTarget)
+                    entry.Buckets.Insert(0, (bucket, now + ttl.Ticks));
             }
         }
 
@@ -297,6 +298,7 @@ namespace Schuly.API.Extensions
     public sealed class AccountAttemptMiddleware(RequestDelegate next, AccountAttemptTracker tracker, IOptions<RateLimitOptions> options)
     {
         public const int MaxBodyBytes = 8192;
+        private const int MaxCapturedBytes = 65536;
         public static readonly TimeSpan KnownGoodLifetime = TimeSpan.FromDays(30);
 
         public async Task InvokeAsync(HttpContext context)
@@ -387,12 +389,53 @@ namespace Schuly.API.Extensions
                 }
             }
 
-            await next(context);
-            if (rule.Kind != SignInRouteKind.Mail && context.Response.StatusCode < StatusCodes.Status400BadRequest)
+            // Only /auth/login can answer 200 without signing in (a two-factor or email challenge instead of tokens), so only its small response is buffered and looked at.
+            var inspect = rule.Path == "/auth/login";
+            var original = context.Response.Body;
+            using var captured = inspect ? new MemoryStream() : null;
+            if (captured is not null)
+                context.Response.Body = captured;
+            try
+            {
+                await next(context);
+            }
+            finally
+            {
+                if (captured is not null)
+                    context.Response.Body = original;
+            }
+
+            var status = context.Response.StatusCode;
+            var success = rule.Kind != SignInRouteKind.Mail && status is StatusCodes.Status200OK or StatusCodes.Status204NoContent;
+            if (captured is not null)
+            {
+                var isChallenge = success && IsChallenge(captured);
+                captured.Position = 0;
+                await captured.CopyToAsync(original, context.RequestAborted);
+                success &= !isChallenge;
+            }
+
+            if (success)
             {
                 tracker.Refund(localKey, localStamp);
                 tracker.Refund(globalKey, globalStamp);
                 tracker.MarkKnown(globalKey, client, KnownGoodLifetime);
+            }
+        }
+
+        /// <summary>A challenge response (two-factor or email verification) carries a <c>challenge</c> value to present at the next step instead of tokens: the password was right but nobody has signed in yet.</summary>
+        private static bool IsChallenge(MemoryStream body)
+        {
+            if (body.Length == 0 || body.Length > MaxCapturedBytes)
+                return false;
+            try
+            {
+                using var json = JsonDocument.Parse(body.ToArray());
+                return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.EnumerateObject().Any(p => p.Name.Equals("challenge", StringComparison.OrdinalIgnoreCase));
+            }
+            catch (JsonException)
+            {
+                return false;
             }
         }
 
