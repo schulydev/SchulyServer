@@ -29,6 +29,7 @@ namespace Schuly.Infrastructure.Mcp
         public static readonly TimeSpan DefaultCacheTime = TimeSpan.FromHours(1);
 
         private const int MaxCacheEntries = 2000;
+        private static readonly TimeSpan StaleRetention = TimeSpan.FromDays(7);
         private static readonly string[] DisallowedHostSuffixes = [".local", ".localhost", ".internal", ".localdomain", ".lan", ".home.arpa", ".corp", ".intranet"];
         private static readonly string[] CredentialQueryNames = ["secret", "token", "password", "passwd", "key", "code", "sig", "signature", "auth", "credential", "session"];
 
@@ -38,7 +39,8 @@ namespace Schuly.Infrastructure.Mcp
         private readonly IHttpContextAccessor? _accessor;
         private readonly ConcurrentDictionary<string, CacheEntry> _cache = new(StringComparer.Ordinal);
         private readonly RateWindow _perIp = new();
-        private readonly RateWindow _perHost = new();
+        private readonly RateWindow _perClient = new();
+        private readonly RateWindow _hostFailures = new();
 
         /// <param name="handler">Tests only: replaces the guarded socket handler with a fake one. Null in production.</param>
         public McpClientMetadataFetcher(IOptions<McpOAuthOptions> options, TimeProvider time, IHttpContextAccessor? accessor = null, HttpMessageHandler? handler = null)
@@ -104,6 +106,9 @@ namespace Schuly.Infrastructure.Mcp
             // Decimal, octal and hex IPv4 forms (https://2130706433/) are normalized by Uri to an IP host type, so one check covers them all.
             if (uri.HostNameType is not UriHostNameType.Dns)
                 return false;
+            // Look-alike hosts (Cyrillic 'а' for 'a') are refused outright: only plain ASCII names, and no punycode labels, can be client_ids.
+            if (uri.Host.Any(c => c > 127) || uri.IdnHost.Split('.').Any(l => l.StartsWith("xn--", StringComparison.OrdinalIgnoreCase)))
+                return false;
             var host = uri.Host.TrimEnd('.').ToLowerInvariant();
             if (!host.Contains('.') || host == "localhost" || DisallowedHostSuffixes.Any(host.EndsWith))
                 return false;
@@ -116,17 +121,20 @@ namespace Schuly.Infrastructure.Mcp
             if (uri is null)
                 return (null, new OAuthError("invalid_client", "client_id must be an https URL with a path (a client ID metadata document), without fragment or credentials."));
 
-            if (_cache.TryGetValue(clientId!, out var cached) && cached.Metadata.ExpiresAt > Now)
+            _cache.TryGetValue(clientId!, out var cached);
+            if (cached is not null && cached.Metadata.ExpiresAt > Now)
                 return (cached.Metadata, null);
+            // An expired copy is still the last good answer: it is served when the document cannot be refreshed right now.
+            var stale = cached?.Metadata;
 
-            if (!AllowFetch(uri.Host))
-                return (null, new OAuthError("temporarily_unavailable", "Too many client lookups. Try again in a minute."));
+            if (!AllowFetch(clientId!, uri.Host, stale is not null))
+                return stale is not null ? (stale, null) : (null, new OAuthError("temporarily_unavailable", "Too many client lookups. Try again in a minute."));
 
             try
             {
                 var document = await GetAsync(uri, "application/json", MaxDocumentBytes, ct);
                 if (!IsJson(document.ContentType))
-                    return (null, Invalid("The client metadata document must be served as application/json."));
+                    throw new ClientMetadataException("The client metadata document must be served as application/json.");
 
                 var metadata = Parse(clientId!, document.Body, document.CacheLifetime);
                 Store(metadata);
@@ -134,11 +142,18 @@ namespace Schuly.Infrastructure.Mcp
             }
             catch (ClientMetadataException ex)
             {
-                return (null, Invalid(ex.Message));
+                _hostFailures.TryAcquire(uri.Host.ToLowerInvariant(), int.MaxValue, Now);
+                // A server that answers 5xx or 429 is having a bad moment; one that answers with a bad document or 404 is saying no.
+                if (ex.Transient && stale is not null)
+                    return (stale, null);
+                return (null, ex.Transient ? Unavailable() : Invalid(ex.Message));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or System.Net.Sockets.SocketException && !ct.IsCancellationRequested)
             {
-                return (null, Invalid("The client metadata document could not be fetched."));
+                _hostFailures.TryAcquire(uri.Host.ToLowerInvariant(), int.MaxValue, Now);
+                if (ex is HttpRequestException { InnerException: SsrfBlockedException } || ex is SsrfBlockedException)
+                    return (null, Invalid("The client metadata URL points to a non-public address."));
+                return stale is not null ? (stale, null) : (null, Unavailable());
             }
         }
 
@@ -151,7 +166,7 @@ namespace Schuly.Infrastructure.Mcp
                 return entry.LogoDataUri;
 
             string? dataUri = null;
-            if (Uri.TryCreate(metadata.LogoUri, UriKind.Absolute, out var logo) && IsPlausiblePublicUrl(logo) && AllowFetch(logo.Host))
+            if (Uri.TryCreate(metadata.LogoUri, UriKind.Absolute, out var logo) && IsPlausiblePublicUrl(logo) && AllowFetch(metadata.LogoUri, logo.Host, false))
             {
                 try
                 {
@@ -161,6 +176,7 @@ namespace Schuly.Infrastructure.Mcp
                 }
                 catch (Exception ex) when (ex is ClientMetadataException or HttpRequestException or TaskCanceledException or IOException)
                 {
+                    _hostFailures.TryAcquire(logo.Host.ToLowerInvariant(), int.MaxValue, Now);
                     // A missing logo is never fatal: the consent screen simply shows none.
                 }
             }
@@ -174,7 +190,7 @@ namespace Schuly.Infrastructure.Mcp
         {
             if (_cache.Count >= MaxCacheEntries)
             {
-                foreach (var key in _cache.Where(p => p.Value.Metadata.ExpiresAt <= Now).Select(p => p.Key).ToList())
+                foreach (var key in _cache.Where(p => p.Value.Metadata.ExpiresAt + StaleRetention <= Now).Select(p => p.Key).ToList())
                     _cache.TryRemove(key, out _);
                 if (_cache.Count >= MaxCacheEntries)
                     foreach (var key in _cache.OrderBy(p => p.Value.Metadata.FetchedAt).Take(MaxCacheEntries / 10).Select(p => p.Key).ToList())
@@ -183,12 +199,16 @@ namespace Schuly.Infrastructure.Mcp
             _cache[metadata.ClientId] = new CacheEntry(metadata);
         }
 
-        private bool AllowFetch(string host)
+        /// <summary>
+        /// Cache misses are limited per caller address and per client_id URL, never per host: a flood of made-up paths on a popular host must not lock out the
+        /// real clients there. A host only gets a budget for fetches that failed, and a client that already has a good copy is exempt from it.
+        /// </summary>
+        private bool AllowFetch(string key, string host, bool hasGoodCopy)
         {
             var ip = _accessor?.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var options = _options.Value;
-            // Checked in this order and both counted, so a flood against one host also uses up the caller's own budget.
-            return _perIp.TryAcquire(ip, options.MaxMetadataFetchesPerIpPerMinute, Now) & _perHost.TryAcquire(host.ToLowerInvariant(), options.MaxMetadataFetchesPerHostPerMinute, Now);
+            var allowed = _perIp.TryAcquire(ip, options.MaxMetadataFetchesPerIpPerMinute, Now) & _perClient.TryAcquire(key, options.MaxMetadataFetchesPerClientPerMinute, Now);
+            return allowed && (hasGoodCopy || !_hostFailures.IsOver(host.ToLowerInvariant(), options.MaxMetadataFailuresPerHostPerMinute, Now));
         }
 
         private async Task<Fetched> GetAsync(Uri uri, string accept, int maxBytes, CancellationToken ct)
@@ -203,7 +223,7 @@ namespace Schuly.Infrastructure.Mcp
             if ((int)response.StatusCode is >= 300 and < 400)
                 throw new ClientMetadataException("The client metadata URL redirects. Redirects are not followed; serve the document at the client_id URL itself.");
             if (!response.IsSuccessStatusCode)
-                throw new ClientMetadataException($"The client metadata URL answered {(int)response.StatusCode}.");
+                throw new ClientMetadataException($"The client metadata URL answered {(int)response.StatusCode}.", transient: (int)response.StatusCode is 429 or >= 500);
             if (response.Content.Headers.ContentLength > maxBytes)
                 throw new ClientMetadataException($"The response is larger than {maxBytes / 1024} KB.");
 
@@ -300,6 +320,8 @@ namespace Schuly.Infrastructure.Mcp
 
         private static OAuthError Invalid(string description) => new("invalid_client", description);
 
+        private static OAuthError Unavailable() => new("temporarily_unavailable", "The client metadata document could not be fetched right now. Try again in a minute.");
+
         private static string? SniffImage(byte[] b)
         {
             if (b.Length > 12 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47)
@@ -317,7 +339,10 @@ namespace Schuly.Infrastructure.Mcp
 
         private sealed record Fetched(byte[] Body, string? ContentType, TimeSpan CacheLifetime);
 
-        private sealed class ClientMetadataException(string message) : Exception(message);
+        private sealed class ClientMetadataException(string message, bool transient = false) : Exception(message)
+        {
+            public bool Transient { get; } = transient;
+        }
 
         private sealed class CacheEntry(McpClientMetadata metadata)
         {
@@ -331,6 +356,12 @@ namespace Schuly.Infrastructure.Mcp
         {
             private readonly Dictionary<string, (DateTime Start, int Count)> _windows = new();
             private readonly object _gate = new();
+
+            public bool IsOver(string key, int limit, DateTime now)
+            {
+                lock (_gate)
+                    return _windows.TryGetValue(key, out var w) && now - w.Start <= TimeSpan.FromMinutes(1) && w.Count >= limit;
+            }
 
             public bool TryAcquire(string key, int limit, DateTime now)
             {

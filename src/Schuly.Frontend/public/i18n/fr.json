@@ -1322,7 +1322,7 @@
       "return": "Après ta décision, tu retournes sur",
       "identified": "Cette app est identifiée par {{host}}.",
       "website": "Site de l'app : {{host}}",
-      "nameUnverified": "L'app a choisi son nom elle-même, vérifie donc les sites ci-dessus.",
+      "nameUnverified": "Le nom vient de l'app elle-même et n'est pas vérifié. Seule l'adresse ci-dessus l'identifie.",
       "trust": "N'autorise que des apps de confiance. Elles voient les données que tu autorises ci-dessous.",
       "allow": "Autoriser",
       "later": "Tu peux le modifier ou le révoquer plus tard sur la page MCP.",

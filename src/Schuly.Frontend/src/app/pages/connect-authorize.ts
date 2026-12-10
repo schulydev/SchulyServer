@@ -46,11 +46,7 @@ import { McpPermissionEditor } from '../shared/mcp-permission-editor';
                 <img [src]="req.logoDataUri" alt="" class="size-12 rounded-md object-contain" width="48" height="48" />
               }
               <h1 hlmCardTitle class="text-xl">{{ 'mcp.authorize.title' | translate: { name: req.clientName } }}</h1>
-              <p hlmCardDescription>
-                {{ 'mcp.authorize.return' | translate }}
-                <strong class="text-foreground font-mono">{{ redirectHosts(req) }}</strong>.
-              </p>
-              <ul class="text-muted-foreground text-sm">
+              <ul class="text-foreground text-sm font-medium">
                 @if (req.clientIdHost) {
                   <li class="break-all">{{ 'mcp.authorize.identified' | translate: { host: req.clientIdHost } }}</li>
                 }
@@ -58,6 +54,10 @@ import { McpPermissionEditor } from '../shared/mcp-permission-editor';
                   <li class="break-all">{{ 'mcp.authorize.website' | translate: { host: req.clientUriHost } }}</li>
                 }
               </ul>
+              <p hlmCardDescription>
+                {{ 'mcp.authorize.return' | translate }}
+                <strong class="text-foreground font-mono">{{ redirectHosts(req) }}</strong>.
+              </p>
               <p class="text-muted-foreground text-xs">{{ 'mcp.authorize.nameUnverified' | translate }}</p>
             </div>
             <div hlmCardContent class="flex flex-col gap-4">

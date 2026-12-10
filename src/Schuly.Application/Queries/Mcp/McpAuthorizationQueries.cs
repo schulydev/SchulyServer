@@ -23,8 +23,8 @@ namespace Schuly.Application.Queries.Mcp
             var redirect = check.Status == AuthorizationRequestStatus.Redirect ? McpRedirects.Error(check.RedirectUri!, check.Error!, check.ErrorDescription, request.State, urls.Issuer) : null;
             var valid = check.Status == AuthorizationRequestStatus.Valid;
             var logo = valid ? await oauth.GetLogoDataUriAsync(request.ClientId, cancellationToken) : null;
-            var clientUriHost = check.ClientUri is not null && Uri.TryCreate(check.ClientUri, UriKind.Absolute, out var site) ? site.Host : null;
-            var clientIdHost = valid && Uri.TryCreate(request.ClientId, UriKind.Absolute, out var id) ? id.Host : null;
+            var clientUriHost = McpRedirects.VerifiedSiteHost(request.ClientId, check.ClientUri);
+            var clientIdHost = valid ? McpRedirects.IdHost(request.ClientId) : null;
             var redirectHosts = check.ClientRedirectUris is null ? [] : McpOAuthService.RedirectHosts(check.ClientRedirectUris);
             return Result.Success(new McpAuthorizationRequestDto(valid, check.Error, check.ErrorDescription, check.ClientName, check.ClientUri, clientUriHost, host, redirectHosts, clientIdHost, logo, check.Requested, redirect));
         }
@@ -75,6 +75,17 @@ namespace Schuly.Application.Queries.Mcp
     public static class McpRedirects
     {
         /// <summary>RFC 9207: <c>iss</c> on every authorization response, so a client talking to several servers can tell which one answered.</summary>
+        /// <summary>The host of a URL as shown to the user: punycode, so look-alike characters can't pass for letters.</summary>
+        public static string? IdHost(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.IdnHost.ToLowerInvariant() : null;
+
+        /// <summary>client_uri is the app's own claim. It is shown only when it sits on the host that identifies the app (client_id) or one of its subdomains; anything else is dropped rather than shown as if it were checked.</summary>
+        public static string? VerifiedSiteHost(string? clientId, string? clientUri)
+        {
+            var id = IdHost(clientId);
+            var site = IdHost(clientUri);
+            return id is not null && site is not null && (site == id || site.EndsWith("." + id, StringComparison.Ordinal)) ? site : null;
+        }
+
         public static string Code(string redirectUri, string code, string? state, string issuer) => Build(redirectUri, new() { ["code"] = code, ["state"] = state, ["iss"] = issuer });
 
         public static string Error(string redirectUri, string error, string? description, string? state, string issuer) => Build(redirectUri, new() { ["error"] = error, ["error_description"] = description, ["state"] = state, ["iss"] = issuer });

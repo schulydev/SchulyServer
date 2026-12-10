@@ -23,7 +23,7 @@ namespace Schuly.Infrastructure.Mcp
             if (string.IsNullOrEmpty(request.ClientId))
                 return AuthorizationRequestCheck.Fatal("invalid_request", "client_id is missing.");
 
-            var (client, error) = await clients.ResolveAsync(request.ClientId, ct);
+            var (client, error) = await ResolveClientAsync(request.ClientId, ct);
             if (client is null)
                 return AuthorizationRequestCheck.Fatal(error!.Error, error.Description);
             if (!RedirectUris.Matches(client.RedirectUris, request.RedirectUri))
@@ -75,7 +75,7 @@ namespace Schuly.Infrastructure.Mcp
         /// <summary>Keeps the stored snapshot of a client's metadata document current. Only an approving user's request writes it, never an anonymous one.</summary>
         private async Task<McpOAuthClient> UpsertClientAsync(string? clientId, CancellationToken ct)
         {
-            var (metadata, error) = await clients.ResolveAsync(clientId, ct);
+            var (metadata, error) = await ResolveClientAsync(clientId, ct);
             if (metadata is null)
                 throw new InvalidOperationException(error!.Description);
 
@@ -106,10 +106,23 @@ namespace Schuly.Infrastructure.Mcp
             }
         }
 
+        /// <summary>The client's metadata, from its document. When the document cannot be reached right now (and the fetcher has no copy either, after a restart), the snapshot stored when a user last approved the app stands in.</summary>
+        private async Task<(McpClientMetadata? Metadata, OAuthError? Error)> ResolveClientAsync(string? clientId, CancellationToken ct)
+        {
+            var (metadata, error) = await clients.ResolveAsync(clientId, ct);
+            if (metadata is not null || error?.Error != "temporarily_unavailable" || string.IsNullOrEmpty(clientId))
+                return (metadata, error);
+
+            var snapshot = await db.McpOAuthClients.AsNoTracking().SingleOrDefaultAsync(c => c.ClientId == clientId, ct);
+            if (snapshot?.MetadataFetchedAt is not { } fetchedAt)
+                return (null, error);
+            return (new McpClientMetadata(snapshot.ClientId, snapshot.ClientName, snapshot.RedirectUris, snapshot.ClientUri, snapshot.LogoUri, fetchedAt, snapshot.MetadataExpiresAt ?? fetchedAt), null);
+        }
+
         /// <summary>The client's logo as a data URI fetched by the server, so the consent page never makes the browser contact the client's host.</summary>
         public async Task<string?> GetLogoDataUriAsync(string? clientId, CancellationToken ct = default)
         {
-            var (metadata, _) = await clients.ResolveAsync(clientId, ct);
+            var (metadata, _) = await ResolveClientAsync(clientId, ct);
             return metadata is null ? null : await clients.GetLogoDataUriAsync(metadata, ct);
         }
 
@@ -301,7 +314,7 @@ namespace Schuly.Infrastructure.Mcp
         }
 
         public static IReadOnlyList<string> RedirectHosts(IEnumerable<string> redirectUris) => redirectUris
-            .Select(r => Uri.TryCreate(r, UriKind.Absolute, out var u) ? (u.Scheme is "http" or "https" ? u.Host : u.Scheme + "://" + u.Host) : r)
+            .Select(r => Uri.TryCreate(r, UriKind.Absolute, out var u) ? (u.Scheme is "http" or "https" ? u.IdnHost : u.Scheme + "://" + u.IdnHost) : r)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 

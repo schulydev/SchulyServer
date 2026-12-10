@@ -21,10 +21,13 @@ namespace Schuly.Infrastructure.Mcp
         public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromSeconds(60);
         public int MaxApiKeysPerUser { get; set; } = 20;
 
-        /// <summary>Client metadata documents are fetched from URLs anyone can name, so lookups that miss the cache are capped per caller address and per target host.</summary>
+        /// <summary>Client metadata documents are fetched from URLs anyone can name, so lookups that miss the cache are capped per caller address and per client_id URL (never per host, so one noisy host path cannot block its real clients).</summary>
         public int MaxMetadataFetchesPerIpPerMinute { get; set; } = 20;
 
-        public int MaxMetadataFetchesPerHostPerMinute { get; set; } = 10;
+        public int MaxMetadataFetchesPerClientPerMinute { get; set; } = 6;
+
+        /// <summary>Failed fetches per target host and minute after which new clients on that host are refused for the rest of the minute. Clients with a good copy are exempt.</summary>
+        public int MaxMetadataFailuresPerHostPerMinute { get; set; } = 30;
     }
 
     /// <summary>The query of an authorization request, exactly as the client sent it.</summary>

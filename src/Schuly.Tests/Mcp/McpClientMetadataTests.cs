@@ -38,6 +38,10 @@ namespace Schuly.Tests.Mcp
         [Arguments("https://localhost/a")]
         [Arguments("https://intranet/a")]
         [Arguments("https://printer.local/a")]
+        [Arguments("https://аpple.example/client.json")]
+        [Arguments("https://xn--pple-43d.example/client.json")]
+        [Arguments("https://bücher.example/client.json")]
+        [Arguments("https://pаypal-сlient.example/client.json")]
         [Arguments("mcp_legacyregisteredid")]
         [Arguments("")]
         public async Task Unsafe_or_malformed_client_ids_are_refused_before_any_request(string clientId)
@@ -204,7 +208,8 @@ namespace Schuly.Tests.Mcp
             handler.Serve("https://error.example/c.json", "", status: HttpStatusCode.InternalServerError);
 
             await Assert.That((await fetcher.ResolveAsync("https://missing.example/c.json")).Error!.Error).IsEqualTo("invalid_client");
-            await Assert.That((await fetcher.ResolveAsync("https://error.example/c.json")).Error!.Error).IsEqualTo("invalid_client");
+            // A 5xx is the server having a bad moment, not a verdict on the client.
+            await Assert.That((await fetcher.ResolveAsync("https://error.example/c.json")).Error!.Error).IsEqualTo("temporarily_unavailable");
         }
 
         [Test]
@@ -260,25 +265,135 @@ namespace Schuly.Tests.Mcp
         }
 
         [Test]
-        public async Task Fetches_are_rate_limited_per_ip_and_per_host_but_cache_hits_are_free()
+        public async Task Fetches_are_limited_per_client_id_and_per_ip_but_cache_hits_are_free()
         {
-            var (fetcher, handler, _) = Create(new McpOAuthOptions { MaxMetadataFetchesPerIpPerMinute = 3, MaxMetadataFetchesPerHostPerMinute = 2 });
-            for (var i = 0; i < 2; i++)
+            var (fetcher, handler, _) = Create(new McpOAuthOptions { MaxMetadataFetchesPerIpPerMinute = 4, MaxMetadataFetchesPerClientPerMinute = 2 });
+            handler.Serve("https://flaky.example/c.json", "", status: HttpStatusCode.NotFound);
+            for (var i = 0; i < 4; i++)
                 handler.AddClient("c", ["https://c.example/cb"], clientId: $"https://same.example/{i}.json");
-            handler.AddClient("c", ["https://c.example/cb"], clientId: "https://same.example/over.json");
-            handler.AddClient("c", ["https://c.example/cb"], clientId: "https://other.example/a.json");
-            handler.AddClient("c", ["https://c.example/cb"], clientId: "https://third.example/a.json");
 
             await fetcher.ResolveAsync("https://same.example/0.json");
             await fetcher.ResolveAsync("https://same.example/0.json");
+            await fetcher.ResolveAsync("https://flaky.example/c.json");
+            await fetcher.ResolveAsync("https://flaky.example/c.json");
+            var perClient = await fetcher.ResolveAsync("https://flaky.example/c.json");
             await fetcher.ResolveAsync("https://same.example/1.json");
-            var perHost = await fetcher.ResolveAsync("https://same.example/over.json");
-            // The refused attempt above still spent the caller's budget: this is the third lookup of the minute.
-            await fetcher.ResolveAsync("https://other.example/a.json");
-            var perIp = await fetcher.ResolveAsync("https://third.example/a.json");
+            var perIp = await fetcher.ResolveAsync("https://same.example/2.json");
 
-            await Assert.That(perHost.Error!.Error).IsEqualTo("temporarily_unavailable");
+            await Assert.That(perClient.Error!.Error).IsEqualTo("temporarily_unavailable");
+            await Assert.That(handler.Requests.Count(r => r == "https://flaky.example/c.json")).IsEqualTo(2);
             await Assert.That(perIp.Error!.Error).IsEqualTo("temporarily_unavailable");
+        }
+
+        [Test]
+        public async Task Made_up_paths_on_a_popular_host_do_not_block_its_real_client()
+        {
+            var (fetcher, handler, _) = Create(new McpOAuthOptions { MaxMetadataFetchesPerIpPerMinute = 1000, MaxMetadataFailuresPerHostPerMinute = 1000 });
+            var real = handler.AddClient("Claude", ["https://claude.ai/cb"], clientId: "https://claude.ai/oauth/client.json");
+
+            for (var i = 0; i < 50; i++)
+                await fetcher.ResolveAsync($"https://claude.ai/made-up/{i}");
+
+            await Assert.That((await fetcher.ResolveAsync(real)).Metadata).IsNotNull();
+        }
+
+        [Test]
+        public async Task A_host_whose_fetches_keep_failing_stops_taking_new_clients_but_known_ones_keep_working()
+        {
+            var (fetcher, handler, time) = Create(new McpOAuthOptions { MaxMetadataFetchesPerIpPerMinute = 1000, MaxMetadataFailuresPerHostPerMinute = 3 });
+            var known = handler.AddClient("Known", ["https://c.example/cb"], clientId: "https://noisy.example/known.json");
+            await fetcher.ResolveAsync(known);
+            for (var i = 0; i < 3; i++)
+                await fetcher.ResolveAsync($"https://noisy.example/missing/{i}");
+            var fresh = handler.AddClient("New", ["https://c.example/cb"], clientId: "https://noisy.example/new.json");
+
+            await Assert.That((await fetcher.ResolveAsync(fresh)).Error!.Error).IsEqualTo("temporarily_unavailable");
+            // The known client's copy expires but it is exempt from the failure budget and refreshes normally.
+            time.Advance(TimeSpan.FromHours(2));
+            await Assert.That((await fetcher.ResolveAsync(known)).Metadata).IsNotNull();
+            // A minute later the host is open again.
+            await Assert.That((await fetcher.ResolveAsync(fresh)).Metadata).IsNotNull();
+        }
+
+        [Test]
+        public async Task The_last_good_copy_is_served_when_a_refresh_is_rate_limited_or_fails_transiently()
+        {
+            var (fetcher, handler, time) = Create(new McpOAuthOptions { MaxMetadataFetchesPerClientPerMinute = 1 });
+            handler.AddClient("Claude", ["https://c.example/cb"], clientId: Id);
+            var (good, _) = await fetcher.ResolveAsync(Id);
+
+            // Expired, and the one fetch of this minute is already spent: stale, not an error.
+            time.Advance(TimeSpan.FromHours(2));
+            handler.Serve(Id, "", status: HttpStatusCode.ServiceUnavailable);
+            var rateLimited = await fetcher.ResolveAsync(Id);
+            await Assert.That(rateLimited.Metadata).IsSameReferenceAs(good);
+
+            // Next minute: the refresh itself fails with a 503, still the old copy.
+            time.Advance(TimeSpan.FromMinutes(2));
+            var failing = await fetcher.ResolveAsync(Id);
+            await Assert.That(failing.Metadata).IsSameReferenceAs(good);
+
+            // A document that is now invalid is a verdict, not a hiccup.
+            time.Advance(TimeSpan.FromMinutes(2));
+            handler.Serve(Id, "{not json");
+            var refused = await fetcher.ResolveAsync(Id);
+            await Assert.That(refused.Metadata).IsNull();
+            await Assert.That(refused.Error!.Error).IsEqualTo("invalid_client");
+        }
+
+        [Test]
+        public async Task The_stored_snapshot_stands_in_when_nothing_else_has_the_client_and_the_host_is_down()
+        {
+            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext(nameof(The_stored_snapshot_stands_in_when_nothing_else_has_the_client_and_the_host_is_down));
+            var (oauth, _, time) = Services(db);
+            var (user, _) = NewUser(db);
+            var clientId = HandlerOf(oauth).AddClient("Claude", [Redirect]);
+            await oauth.ApproveAsync(user.Id, Request(clientId, Pkce.ChallengeFor(Verifier)), Resource, Schuly.Domain.Mcp.McpPermissionSet.ReadOnly());
+
+            // A restarted server: new empty cache, and the client's host answers 503.
+            var down = new CimdHandler();
+            down.Serve(clientId, "", status: HttpStatusCode.ServiceUnavailable);
+            var options = Options.Create(new McpOAuthOptions());
+            var restarted = new McpOAuthService(db, options, time, new McpClientMetadataFetcher(options, time, null, down));
+            var check = await restarted.CheckAuthorizationRequestAsync(Request(clientId, Pkce.ChallengeFor(Verifier)), Resource);
+            var unknown = await restarted.CheckAuthorizationRequestAsync(Request("https://never-approved.example/c.json", Pkce.ChallengeFor(Verifier)), Resource);
+
+            await Assert.That(check.Status).IsEqualTo(AuthorizationRequestStatus.Valid);
+            await Assert.That(check.ClientName).IsEqualTo("Claude");
+            await Assert.That(unknown.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
+        }
+
+        [Test]
+        public async Task Hosts_are_shown_as_punycode_and_a_website_only_counts_on_the_client_id_host()
+        {
+            await Assert.That(McpOAuthService.RedirectHosts(["https://bücher.example/cb", "https://claude.ai/cb", "cursor://anysphere.cursor-mcp/x"])).IsEquivalentTo(new[] { "xn--bcher-kva.example", "claude.ai", "cursor://anysphere.cursor-mcp" });
+            await Assert.That(Schuly.Application.Queries.Mcp.McpRedirects.IdHost("https://аpple.example/x")).IsEqualTo("xn--pple-43d.example");
+
+            const string id = "https://claude.ai/oauth/client.json";
+            await Assert.That(Schuly.Application.Queries.Mcp.McpRedirects.VerifiedSiteHost(id, "https://claude.ai")).IsEqualTo("claude.ai");
+            await Assert.That(Schuly.Application.Queries.Mcp.McpRedirects.VerifiedSiteHost(id, "https://www.claude.ai/about")).IsEqualTo("www.claude.ai");
+            await Assert.That(Schuly.Application.Queries.Mcp.McpRedirects.VerifiedSiteHost(id, "https://anthropic.com")).IsNull();
+            await Assert.That(Schuly.Application.Queries.Mcp.McpRedirects.VerifiedSiteHost(id, "https://evilclaude.ai")).IsNull();
+            await Assert.That(Schuly.Application.Queries.Mcp.McpRedirects.VerifiedSiteHost(id, "https://claude.ai.evil.example")).IsNull();
+            await Assert.That(Schuly.Application.Queries.Mcp.McpRedirects.VerifiedSiteHost(id, null)).IsNull();
+        }
+
+        [Test]
+        public async Task The_consent_query_shows_the_client_id_host_and_drops_an_unrelated_client_uri()
+        {
+            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext(nameof(The_consent_query_shows_the_client_id_host_and_drops_an_unrelated_client_uri));
+            var (oauth, _, _) = Services(db);
+            var clientId = HandlerOf(oauth).AddClient("Totally Anthropic", [Redirect], d => d["client_uri"] = "https://anthropic.com");
+            var urls = new McpPublicUrls(new Microsoft.AspNetCore.Http.HttpContextAccessor(), Options.Create(new McpOAuthOptions { PublicUrl = Issuer }));
+            var handler = new Schuly.Application.Queries.Mcp.GetMcpAuthorizationRequestQueryHandler(oauth, urls);
+            var parameters = new Schuly.Application.Dtos.McpAuthorizationParameters("code", clientId, Redirect, null, "s", Pkce.ChallengeFor(Verifier), "S256", Resource);
+
+            var result = await handler.Handle(new Schuly.Application.Queries.Mcp.GetMcpAuthorizationRequestQuery(parameters), CancellationToken.None);
+
+            await Assert.That(result.IsSuccess).IsTrue();
+            await Assert.That(result.Value!.Valid).IsTrue();
+            await Assert.That(result.Value.ClientIdHost).IsEqualTo(new Uri(clientId).Host);
+            await Assert.That(result.Value.ClientUriHost).IsNull();
         }
 
         [Test]
