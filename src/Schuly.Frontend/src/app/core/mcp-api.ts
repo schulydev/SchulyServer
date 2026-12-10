@@ -45,6 +45,8 @@ export interface McpConnection {
   clientName: string;
   clientUri?: string | null;
   redirectHosts: string[];
+  /** Host of the client ID URL, as the server returns it (punycode for non-ASCII names). */
+  clientIdHost?: string | null;
   permissions: McpPermissionSet;
   createdAt: string;
   lastUsedAt?: string | null;
@@ -58,12 +60,20 @@ export interface McpKey {
   createdAt: string;
   expiresAt?: string | null;
   lastUsedAt?: string | null;
+  /** Where the key works: "mcp" and/or "rest". */
+  surfaces?: string[];
+  scopes?: string[];
 }
 
 export interface McpActivity {
+  /** The MCP tool, or the route template for a REST call. */
   toolName: string;
   allowed: boolean;
   at: string;
+  surface?: string;
+  method?: string | null;
+  routePattern?: string | null;
+  statusCode?: number | null;
 }
 
 export interface McpCreatedKey {

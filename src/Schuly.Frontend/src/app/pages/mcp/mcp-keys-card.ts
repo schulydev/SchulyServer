@@ -135,6 +135,20 @@ const EXPIRIES = [
                     <li><span hlmBadge variant="secondary">{{ chip }}</span></li>
                   }
                 </ul>
+                <div class="flex flex-col gap-1.5 text-xs">
+                  <ul class="flex flex-wrap items-center gap-1.5" [attr.aria-label]="'mcp.keys.surfaces' | translate">
+                    @for (surface of key.surfaces ?? []; track surface) {
+                      <li>
+                        <span hlmBadge variant="outline">{{ (surface === 'rest' ? 'mcp.surface.rest' : 'mcp.surface.mcp') | translate }}</span>
+                      </li>
+                    }
+                  </ul>
+                  @if (key.scopes?.length) {
+                    <p class="text-muted-foreground font-mono break-words">
+                      <span class="font-sans">{{ 'mcp.keys.scopes' | translate }}:</span> {{ key.scopes!.join(', ') }}
+                    </p>
+                  }
+                </div>
               </li>
             }
           </ul>

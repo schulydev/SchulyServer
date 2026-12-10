@@ -1268,7 +1268,8 @@
       "none": "Naginas apps colliadas",
       "noneHint": "Agiuntescha Schuly ad ina app d'IA cun ils pass survart. Ella cumpara qua, uschespert che ti l'has permess.",
       "loadFailed": "Betg pussaivel da chargiar tias apps colliadas.",
-      "revokeFailed": "Betg pussaivel da revocar questa app. Emprova anc ina giada."
+      "revokeFailed": "Betg pussaivel da revocar questa app. Emprova anc ina giada.",
+      "identity": "Identitad da l'app: {{host}}"
     },
     "editPermissions": "Modifitgar las permissiuns",
     "revokeName": "Revocar {{name}}",
@@ -1314,7 +1315,9 @@
       "loadFailed": "Betg pussaivel da chargiar tias clavs API.",
       "createFailed": "Betg pussaivel da crear la clav. Emprova anc ina giada.",
       "revokeFailed": "Betg pussaivel da revocar questa clav. Emprova anc ina giada.",
-      "apiKey": "clav API"
+      "apiKey": "clav API",
+      "surfaces": "Nua che questa clav funcziuna",
+      "scopes": "Permissiuns"
     },
     "authorize": {
       "checking": "La dumonda vegn controllada …",
@@ -1329,6 +1332,19 @@
       "invalidTitle": "Questa dumonda na po betg vegnir permessa",
       "invalid": "La dumonda n'è betg valida.",
       "checkFailed": "Betg pussaivel da controllar questa dumonda. Emprova anc ina giada da tia app."
+    },
+    "surface": {
+      "mcp": "MCP",
+      "rest": "API REST"
+    },
+    "api": {
+      "title": "Duvrar l'API",
+      "description": "Las clavs API funcziunan er per ina part da l'API REST. Il document OpenAPI lista exactamain questas operaziuns e la permissiun necessaria per mintgina.",
+      "spec": "Document OpenAPI",
+      "openSpec": "Avrir il document OpenAPI",
+      "curlHint": "Trametta la clav sco token Bearer. Questa dumonda lista tes examens e dovra la permissiun Tests.",
+      "curl": "Exempel curl",
+      "limits": "Mintga clav è limitada a 120 dumondas per minuta. Mintga clom vegn protocollà en l'activitad da la clav."
     }
   },
   "notes": {

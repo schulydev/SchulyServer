@@ -290,7 +290,7 @@ namespace Schuly.Infrastructure.Mcp
                 .OrderByDescending(g => g.CreatedAt)
                 .ToListAsync(ct);
 
-            return grants.Select(g => new McpGrantSummary(g.Id, g.McpOAuthClient!.ClientName, g.McpOAuthClient.ClientUri, RedirectHosts(g.McpOAuthClient.RedirectUris), g.Permissions, g.CreatedAt, g.LastUsedAt)).ToList();
+            return grants.Select(g => new McpGrantSummary(g.Id, g.McpOAuthClient!.ClientName, g.McpOAuthClient.ClientUri, RedirectHosts(g.McpOAuthClient.RedirectUris), g.Permissions, g.CreatedAt, g.LastUsedAt, ClientIdHost(g.McpOAuthClient.ClientId))).ToList();
         }
 
         public async Task<bool> RevokeGrantAsync(Guid applicationUserId, Guid grantId, CancellationToken ct = default)
@@ -310,7 +310,7 @@ namespace Schuly.Infrastructure.Mcp
                 return null;
             grant.Permissions = McpScopes.Normalize(permissions);
             await db.SaveChangesAsync(ct);
-            return new McpGrantSummary(grant.Id, grant.McpOAuthClient!.ClientName, grant.McpOAuthClient.ClientUri, RedirectHosts(grant.McpOAuthClient.RedirectUris), grant.Permissions, grant.CreatedAt, grant.LastUsedAt);
+            return new McpGrantSummary(grant.Id, grant.McpOAuthClient!.ClientName, grant.McpOAuthClient.ClientUri, RedirectHosts(grant.McpOAuthClient.RedirectUris), grant.Permissions, grant.CreatedAt, grant.LastUsedAt, ClientIdHost(grant.McpOAuthClient.ClientId));
         }
 
         /// <summary>Deletes codes and tokens that can no longer be used, and revoked connections, so the tables hold only live credentials.</summary>
@@ -334,6 +334,8 @@ namespace Schuly.Infrastructure.Mcp
             .Select(r => Uri.TryCreate(r, UriKind.Absolute, out var u) ? (u.Scheme is "http" or "https" ? u.IdnHost : u.Scheme + "://" + u.IdnHost) : r)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        public static string? ClientIdHost(string clientId) => Uri.TryCreate(clientId, UriKind.Absolute, out var u) ? u.IdnHost : null;
 
         public static bool IsResource(string? candidate, string expected) =>
             candidate is not null && string.Equals(candidate.TrimEnd('/'), expected.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);

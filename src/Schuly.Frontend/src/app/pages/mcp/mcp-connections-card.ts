@@ -45,6 +45,11 @@ import { McpEditSheet } from './mcp-edit-sheet';
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <div class="min-w-0">
                     <p class="truncate font-medium">{{ connection.clientName }}</p>
+                    @if (connection.clientIdHost) {
+                      <p class="text-muted-foreground truncate font-mono text-xs">
+                        {{ 'mcp.connections.identity' | translate: { host: connection.clientIdHost } }}
+                      </p>
+                    }
                     <p class="text-muted-foreground truncate text-xs">{{ connection.redirectHosts.join(', ') }}</p>
                     <p class="text-muted-foreground text-xs">
                       {{ 'mcp.connections.meta' | translate: { date: date(connection.createdAt), used: lastUsed(connection.lastUsedAt) } }}

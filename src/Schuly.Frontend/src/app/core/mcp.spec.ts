@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cursorInstallLink, mcpClientGuides, mcpUrl, vscodeInstallLink } from './mcp-clients';
+import { activityLabel } from '../pages/mcp/format';
+import { curlExample, cursorInstallLink, mcpClientGuides, mcpUrl, publicOpenApiUrl, vscodeInstallLink } from './mcp-clients';
 import { fullAccessPreset, readOnlyPreset, samePermissions, schoolDataPreset, summarize, withLevel } from './mcp-permissions';
 import { safeReturnUrl } from './return-url';
 
@@ -108,5 +109,25 @@ describe('safeReturnUrl', () => {
     expect(safeReturnUrl('https://evil.example')).toBeNull();
     expect(safeReturnUrl('//evil.example')).toBeNull();
     expect(safeReturnUrl(undefined)).toBeNull();
+  });
+});
+
+describe('public API', () => {
+  it('points at the public OpenAPI document of the same origin', () => {
+    expect(publicOpenApiUrl('https://schuly.example')).toBe('https://schuly.example/openapi/public.json');
+  });
+
+  it('shows a bearer call with a placeholder key', () => {
+    const curl = curlExample('https://schuly.example');
+    expect(curl).toContain('Authorization: Bearer schuly_pat_');
+    expect(curl).toContain('https://schuly.example/api/');
+  });
+});
+
+describe('activityLabel', () => {
+  it('shows method and route for REST calls and the tool name for MCP', () => {
+    expect(activityLabel({ toolName: '/api/Exams', surface: 'rest', method: 'GET', routePattern: '/api/Exams' })).toBe('GET /api/Exams');
+    expect(activityLabel({ toolName: 'list_grades', surface: 'mcp' })).toBe('list_grades');
+    expect(activityLabel({ toolName: 'list_grades' })).toBe('list_grades');
   });
 });
