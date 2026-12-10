@@ -15,6 +15,7 @@ namespace Schuly.API.Controllers
     {
         [HttpGet]
         [ApiKeyAccess(McpArea.Grades, McpAccessLevel.Read)]
+        [ApiKeyAccess(McpArea.Absences, McpAccessLevel.Read)]
         [ProducesResponseType(typeof(List<SemesterReportDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetSemesterReports(CancellationToken cancellationToken)

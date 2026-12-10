@@ -87,7 +87,7 @@ allow-listed part of `/api`. Keys made before the REST API accepted them (`schul
 - **Default deny.** An endpoint opts in with `[ApiKeyAccess(area, level)]` (the same `McpArea` and
   `McpAccessLevel` as MCP tools; several attributes must all be satisfied). An action must list every
   area its response contains, including nested DTO data (`SchoolUsers` also needs Grades and
-  Absences, `Class` also Calendar, Exams, Grades and Absences); a test walks each response DTO graph
+  Absences, `Class` also Calendar, Exams, Grades and Absences, `SemesterReports` also Absences); a test walks each response DTO graph
   and fails on an uncovered or unmapped DTO. `ApiKeyAccessMiddleware`
   answers 403 to a key on any endpoint without it, or whose scope the key lacks. Account, sign-in,
   linking, plugins, export, notifications, Helply and the key and connection endpoints are never

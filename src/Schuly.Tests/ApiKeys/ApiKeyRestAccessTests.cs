@@ -251,22 +251,22 @@ namespace Schuly.Tests.ApiKeys
 
         // Which area each DTO's own data belongs to. A DTO type reached from an attributed action that is missing here fails the test below, so a new DTO or
         // a new nested property has to be given an area (and the action the matching [ApiKeyAccess]) before it can be exposed to keys.
-        private static readonly Dictionary<Type, McpArea> DtoAreas = new()
+        private static readonly Dictionary<Type, McpArea[]> DtoAreas = new()
         {
-            [typeof(Schuly.Application.Dtos.AbsenceDto)] = McpArea.Absences,
-            [typeof(Schuly.Application.Dtos.GradeDto)] = McpArea.Grades,
-            [typeof(Schuly.Application.Dtos.ExamDto)] = McpArea.Exams,
-            [typeof(Schuly.Application.Dtos.AgendaEntryDto)] = McpArea.Calendar,
-            [typeof(Schuly.Application.Dtos.StudentDocumentDto)] = McpArea.Documents,
-            [typeof(Schuly.Application.Dtos.SemesterReportDto)] = McpArea.Grades,
-            [typeof(Schuly.Application.Dtos.SemesterSubjectGradeDto)] = McpArea.Grades,
-            [typeof(Schuly.Application.Dtos.SchoolUserDto)] = McpArea.SchoolAccounts,
-            [typeof(Schuly.Application.Dtos.UserClassDto)] = McpArea.SchoolAccounts,
-            [typeof(Schuly.Application.Dtos.ClassDto)] = McpArea.SchoolAccounts,
-            [typeof(Schuly.Application.Dtos.ClassMemberDto)] = McpArea.SchoolAccounts,
-            [typeof(Schuly.Application.Dtos.TeacherDto)] = McpArea.SchoolAccounts,
-            [typeof(Schuly.Application.Dtos.SchoolDto)] = McpArea.SchoolAccounts,
-            [typeof(Schuly.Application.Dtos.MySchoolDto)] = McpArea.SchoolAccounts,
+            [typeof(Schuly.Application.Dtos.AbsenceDto)] = [McpArea.Absences],
+            [typeof(Schuly.Application.Dtos.GradeDto)] = [McpArea.Grades],
+            [typeof(Schuly.Application.Dtos.ExamDto)] = [McpArea.Exams],
+            [typeof(Schuly.Application.Dtos.AgendaEntryDto)] = [McpArea.Calendar],
+            [typeof(Schuly.Application.Dtos.StudentDocumentDto)] = [McpArea.Documents],
+            [typeof(Schuly.Application.Dtos.SemesterReportDto)] = [McpArea.Grades, McpArea.Absences],
+            [typeof(Schuly.Application.Dtos.SemesterSubjectGradeDto)] = [McpArea.Grades],
+            [typeof(Schuly.Application.Dtos.SchoolUserDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.UserClassDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.ClassDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.ClassMemberDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.TeacherDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.SchoolDto)] = [McpArea.SchoolAccounts],
+            [typeof(Schuly.Application.Dtos.MySchoolDto)] = [McpArea.SchoolAccounts],
         };
 
         private static Type Unwrap(Type type)
@@ -306,7 +306,7 @@ namespace Schuly.Tests.ApiKeys
                 await Assert.That(unmapped).IsEmpty();
 
                 var granted = method.GetCustomAttributes<ApiKeyAccessAttribute>().Select(a => a.Area).ToHashSet();
-                var missing = reached.Select(t => DtoAreas[t]).Where(a => !granted.Contains(a)).Distinct().Select(a => a.ToString()).ToList();
+                var missing = reached.SelectMany(t => DtoAreas[t]).Where(a => !granted.Contains(a)).Distinct().Select(a => a.ToString()).ToList();
                 await Assert.That(missing).IsEmpty();
             }
             await Assert.That(checkedActions).IsGreaterThan(10);
