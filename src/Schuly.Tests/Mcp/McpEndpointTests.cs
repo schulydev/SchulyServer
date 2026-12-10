@@ -283,7 +283,8 @@ namespace Schuly.Tests.Mcp
             await Assert.That(prmInserted.GetProperty("resource").GetString()).IsEqualTo("http://localhost/mcp");
             await Assert.That(asm.GetProperty("issuer").GetString()).IsEqualTo("http://localhost");
             await Assert.That(asm.GetProperty("code_challenge_methods_supported").EnumerateArray().Select(e => e.GetString()!).ToList()).IsEquivalentTo(new[] { "S256" });
-            await Assert.That(asm.GetProperty("registration_endpoint").GetString()).IsEqualTo("http://localhost/oauth/register");
+            await Assert.That(asm.GetProperty("client_id_metadata_document_supported").GetBoolean()).IsTrue();
+            await Assert.That(asm.TryGetProperty("registration_endpoint", out _)).IsFalse();
         }
 
         [Test]
@@ -292,13 +293,13 @@ namespace Schuly.Tests.Mcp
             var (host, userId) = await HostWithUserAsync(nameof(The_full_oauth_flow_works_over_http_and_the_token_reaches_the_tools));
             await using var _ = host;
 
-            var register = await host.Http.PostAsync("/oauth/register", new StringContent("""{"redirect_uris":["http://127.0.0.1:4567/callback"],"client_name":"Inspector","token_endpoint_auth_method":"none"}""", System.Text.Encoding.UTF8, "application/json"));
-            await Assert.That(register.StatusCode).IsEqualTo(HttpStatusCode.Created);
-            var clientId = JsonDocument.Parse(await register.Content.ReadAsStringAsync()).RootElement.GetProperty("client_id").GetString()!;
+            var register = await host.Http.PostAsync("/oauth/register", new StringContent("""{"redirect_uris":["http://127.0.0.1:4567/callback"],"client_name":"Inspector"}""", System.Text.Encoding.UTF8, "application/json"));
+            await Assert.That(register.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+            var clientId = host.Cimd.AddClient("Inspector", ["http://127.0.0.1:4567/callback"]);
 
             // The authorize endpoint only forwards to the consent page; the loopback port may differ from the registered one.
             var challenge = Pkce.ChallengeFor(Verifier);
-            var authorizeUrl = $"/oauth/authorize?response_type=code&client_id={clientId}&redirect_uri={Uri.EscapeDataString("http://127.0.0.1:9999/callback")}&state=xyz&code_challenge={challenge}&code_challenge_method=S256&resource={Uri.EscapeDataString("http://localhost/mcp")}";
+            var authorizeUrl = $"/oauth/authorize?response_type=code&client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString("http://127.0.0.1:9999/callback")}&state=xyz&code_challenge={challenge}&code_challenge_method=S256&resource={Uri.EscapeDataString("http://localhost/mcp")}";
             var authorize = await host.Http.GetAsync(authorizeUrl);
             await Assert.That(authorize.StatusCode).IsEqualTo(HttpStatusCode.Redirect);
             await Assert.That(authorize.Headers.Location!.ToString()).StartsWith("/connect/authorize?");
@@ -323,6 +324,51 @@ namespace Schuly.Tests.Mcp
             // The replay revoked what the first exchange issued.
             var afterReplay = await host.Http.SendAsync(host.Post("/mcp", ToolsList, accessToken));
             await Assert.That(afterReplay.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        }
+
+        [Test]
+        public async Task Refresh_rotation_and_revocation_work_over_http_and_must_name_the_grants_client()
+        {
+            var (host, userId) = await HostWithUserAsync(nameof(Refresh_rotation_and_revocation_work_over_http_and_must_name_the_grants_client));
+            await using var _ = host;
+            var clientId = host.Cimd.AddClient("Inspector", ["https://inspector.example/callback"]);
+            var other = host.Cimd.AddClient("Other", ["https://other.example/callback"]);
+            var challenge = Pkce.ChallengeFor(Verifier);
+            var request = new AuthorizationRequest("code", clientId, "https://inspector.example/callback", null, "s", challenge, "S256", "http://localhost/mcp");
+            var code = await host.ScopedAsync(sp => sp.GetRequiredService<McpOAuthService>().ApproveAsync(userId, request, "http://localhost/mcp", McpPermissionSet.ReadOnly()));
+
+            async Task<JsonElement> Post(string path, Dictionary<string, string> form, HttpStatusCode expected)
+            {
+                var response = await host.Http.PostAsync(path, new FormUrlEncodedContent(form));
+                await Assert.That(response.StatusCode).IsEqualTo(expected);
+                var text = await response.Content.ReadAsStringAsync();
+                return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement;
+            }
+
+            var first = await Post("/oauth/token", new() { ["grant_type"] = "authorization_code", ["code"] = code, ["redirect_uri"] = "https://inspector.example/callback", ["client_id"] = clientId, ["code_verifier"] = Verifier }, HttpStatusCode.OK);
+            var refresh1 = first.GetProperty("refresh_token").GetString()!;
+
+            await Post("/oauth/token", new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh1, ["client_id"] = other }, HttpStatusCode.BadRequest);
+            var second = await Post("/oauth/token", new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh1, ["client_id"] = clientId }, HttpStatusCode.OK);
+            var access2 = second.GetProperty("access_token").GetString()!;
+            var refresh2 = second.GetProperty("refresh_token").GetString()!;
+            await Assert.That(refresh2).IsNotEqualTo(refresh1);
+            await Assert.That((await host.Http.SendAsync(host.Post("/mcp", ToolsList, access2))).StatusCode).IsEqualTo(HttpStatusCode.OK);
+
+            await Post("/oauth/revoke", new() { ["token"] = refresh2, ["client_id"] = other }, HttpStatusCode.OK);
+            await Assert.That((await host.Http.SendAsync(host.Post("/mcp", ToolsList, access2))).StatusCode).IsEqualTo(HttpStatusCode.OK);
+            await Post("/oauth/revoke", new() { ["token"] = refresh2, ["client_id"] = clientId }, HttpStatusCode.OK);
+            await Assert.That((await host.Http.SendAsync(host.Post("/mcp", ToolsList, access2))).StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        }
+
+        [Test]
+        public async Task Dynamic_client_registration_is_gone()
+        {
+            await using var host = await McpHttpHost.StartAsync(nameof(Dynamic_client_registration_is_gone));
+
+            var register = await host.Http.PostAsync("/oauth/register", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+
+            await Assert.That(register.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
 
         [Test]

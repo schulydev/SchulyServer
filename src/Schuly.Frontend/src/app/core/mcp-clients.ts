@@ -15,6 +15,8 @@ export interface McpClientGuide {
   steps: string[];
   snippet: McpSnippet;
   note?: string;
+  /** Shown for apps that may not support client ID metadata documents, the only way an app signs in to Schuly with the browser. */
+  signInHint?: string;
   key: { intro: string; snippet: McpSnippet | null };
   installLink?: { label: string; href: string };
 }
@@ -90,6 +92,7 @@ export function mcpClientGuides(url: string): McpClientGuide[] {
       ],
       snippet: { title: t('mcp.serverUrl'), code: url },
       note: t('mcp.guide.chatgptNote'),
+      signInHint: t('mcp.guide.cimdHintNoKey'),
       key: {
         intro: t('mcp.guide.chatgptKey'),
         snippet: null,
@@ -107,6 +110,7 @@ export function mcpClientGuides(url: string): McpClientGuide[] {
       ],
       snippet: { title: '~/.cursor/mcp.json', code: json({ mcpServers: { schuly: { url } } }) },
       installLink: { label: t('mcp.guide.installCursor'), href: cursorInstallLink(url) },
+      signInHint: t('mcp.guide.cimdHint'),
       key: {
         intro: t('mcp.guide.envKey'),
         snippet: {
@@ -170,6 +174,7 @@ export function mcpClientGuides(url: string): McpClientGuide[] {
         code: json({ mcpServers: { schuly: { serverUrl: url } } }),
       },
       note: t('mcp.guide.windsurfNote'),
+      signInHint: t('mcp.guide.cimdHint'),
       key: {
         intro: t('mcp.guide.envKey'),
         snippet: {
@@ -192,6 +197,7 @@ export function mcpClientGuides(url: string): McpClientGuide[] {
       ],
       snippet: { title: t('mcp.guide.terminal'), code: `gemini mcp add --transport http schuly ${url}` },
       note: `In ~/.gemini/settings.json use "httpUrl", not "url": { "mcpServers": { "schuly": { "httpUrl": "${url}" } } }`,
+      signInHint: t('mcp.guide.cimdHint'),
       key: {
         intro: t('mcp.guide.passHeader'),
         snippet: {
@@ -214,6 +220,7 @@ export function mcpClientGuides(url: string): McpClientGuide[] {
         code: `codex mcp add schuly --url ${url}\ncodex mcp login schuly`,
       },
       note: `Or in ~/.codex/config.toml: [mcp_servers.schuly] with url = "${url}".`,
+      signInHint: t('mcp.guide.cimdHint'),
       key: {
         intro: t('mcp.guide.envRead'),
         snippet: {

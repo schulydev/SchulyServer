@@ -5,62 +5,17 @@ using Toamaisutaa.Abstractions;
 
 namespace Schuly.Infrastructure.Mcp
 {
-    /// <summary>The OAuth 2.1 authorization server behind <c>/mcp</c>: public clients, authorization code with PKCE S256, rotating refresh tokens, and tokens bound to the MCP resource only.</summary>
-    public class McpOAuthService(SchulyDbContext db, IOptions<McpOAuthOptions> options, TimeProvider time)
+    /// <summary>The OAuth 2.1 authorization server behind <c>/mcp</c>: public clients identified by client ID metadata documents, authorization code with PKCE S256, rotating refresh tokens, and tokens bound to the MCP resource only.</summary>
+    public class McpOAuthService(SchulyDbContext db, IOptions<McpOAuthOptions> options, TimeProvider time, McpClientMetadataFetcher clients)
     {
         public const string AuthMethodNone = "none";
         public static readonly string[] GrantTypes = ["authorization_code", "refresh_token"];
         public static readonly string[] ResponseTypes = ["code"];
 
-        private const int MaxRedirectUris = 10;
-        private const int MaxClientNameLength = 200;
         private static readonly TimeSpan LastUsedResolution = TimeSpan.FromMinutes(5);
 
         private McpOAuthOptions Options => options.Value;
         private DateTime Now => time.GetUtcNow().UtcDateTime;
-
-        public async Task<(ClientRegistrationResponse? Response, OAuthError? Error)> RegisterClientAsync(ClientRegistrationRequest request, string? remoteIp, CancellationToken ct = default)
-        {
-            var redirects = request.RedirectUris ?? [];
-            if (redirects.Count is 0 or > MaxRedirectUris)
-                return (null, new OAuthError("invalid_redirect_uri", $"Register between 1 and {MaxRedirectUris} redirect_uris."));
-            if (redirects.FirstOrDefault(r => !RedirectUris.IsAllowedForRegistration(r)) is { } bad)
-                return (null, new OAuthError("invalid_redirect_uri", $"Redirect URI not allowed: {Truncate(bad, 200)}. Use https, a private-use scheme, or http on a loopback address."));
-            if (request.TokenEndpointAuthMethod is { } method && method != AuthMethodNone)
-                return (null, new OAuthError("invalid_client_metadata", "Only public clients are supported: token_endpoint_auth_method must be \"none\"."));
-            if (request.GrantTypes is { } grants && grants.Any(g => !GrantTypes.Contains(g)))
-                return (null, new OAuthError("invalid_client_metadata", "Supported grant_types are authorization_code and refresh_token."));
-            if (request.ResponseTypes is { } responses && responses.Any(r => !ResponseTypes.Contains(r)))
-                return (null, new OAuthError("invalid_client_metadata", "The only supported response_type is code."));
-            if (request.ClientUri is { } clientUri && (!Uri.TryCreate(clientUri, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttps))
-                return (null, new OAuthError("invalid_client_metadata", "client_uri must be an https URL."));
-
-            var since = Now.AddHours(-1);
-            if (await db.McpOAuthClients.CountAsync(c => c.CreatedAt > since, ct) >= Options.MaxClientRegistrationsPerHour)
-                return (null, new OAuthError("temporarily_unavailable", "Too many client registrations. Try again later."));
-
-            var ipHash = string.IsNullOrEmpty(remoteIp) ? null : McpSecrets.Hash("ip:" + remoteIp);
-            var day = Now.AddDays(-1);
-            if (ipHash is not null && await db.McpOAuthClients.CountAsync(c => c.RegistrationIpHash == ipHash && c.CreatedAt > day, ct) >= Options.MaxClientRegistrationsPerIpPerDay)
-                return (null, new OAuthError("temporarily_unavailable", "Too many client registrations from this address. Try again tomorrow."));
-
-            var name = string.IsNullOrWhiteSpace(request.ClientName) ? "Unnamed app" : Truncate(request.ClientName.Trim(), MaxClientNameLength)!;
-            var client = new McpOAuthClient
-            {
-                Id = Guid.NewGuid(),
-                ClientId = "mcp_" + McpSecrets.Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(18)),
-                ClientName = name,
-                RedirectUris = redirects.Distinct(StringComparer.Ordinal).ToList(),
-                ClientUri = request.ClientUri,
-                SoftwareId = Truncate(request.SoftwareId, 200),
-                SoftwareVersion = Truncate(request.SoftwareVersion, 100),
-                RegistrationIpHash = ipHash,
-            };
-            db.McpOAuthClients.Add(client);
-            await db.SaveChangesAsync(ct);
-
-            return (new ClientRegistrationResponse(client.ClientId, new DateTimeOffset(Now).ToUnixTimeSeconds(), client.ClientName, client.RedirectUris, AuthMethodNone, GrantTypes, ResponseTypes, string.Join(' ', McpScopes.Supported)), null);
-        }
 
         /// <summary>Checks an authorization request in the order RFC 6749 section 4.1.2.1 requires: client and redirect URI first, because an error about anything else is sent to that redirect URI.</summary>
         public async Task<AuthorizationRequestCheck> CheckAuthorizationRequestAsync(AuthorizationRequest request, string expectedResource, CancellationToken ct = default)
@@ -68,13 +23,13 @@ namespace Schuly.Infrastructure.Mcp
             if (string.IsNullOrEmpty(request.ClientId))
                 return AuthorizationRequestCheck.Fatal("invalid_request", "client_id is missing.");
 
-            var client = await db.McpOAuthClients.AsNoTracking().SingleOrDefaultAsync(c => c.ClientId == request.ClientId, ct);
+            var (client, error) = await clients.ResolveAsync(request.ClientId, ct);
             if (client is null)
-                return AuthorizationRequestCheck.Fatal("invalid_client", "This app is not registered with Schuly. Remove the server from the app and add it again.");
+                return AuthorizationRequestCheck.Fatal(error!.Error, error.Description);
             if (!RedirectUris.Matches(client.RedirectUris, request.RedirectUri))
-                return AuthorizationRequestCheck.Fatal("invalid_request", "The redirect_uri does not match any URI this app registered.");
+                return AuthorizationRequestCheck.Fatal("invalid_request", "The redirect_uri does not match any URI this app lists in its client metadata document.");
 
-            AuthorizationRequestCheck Redirect(string error, string description) => new(AuthorizationRequestStatus.Redirect, error, description, client.ClientName, client.ClientUri, request.RedirectUri, McpPermissionSet.None(), null);
+            AuthorizationRequestCheck Redirect(string error, string description) => new(AuthorizationRequestStatus.Redirect, error, description, client.ClientName, client.ClientUri, request.RedirectUri, McpPermissionSet.None(), null, client.RedirectUris);
 
             if (request.ResponseType != "code")
                 return Redirect("unsupported_response_type", "Only response_type=code is supported.");
@@ -84,13 +39,13 @@ namespace Schuly.Infrastructure.Mcp
             if (!string.IsNullOrEmpty(request.Resource) && !IsResource(request.Resource, expectedResource))
                 return Redirect("invalid_target", $"The only resource this server issues tokens for is {expectedResource}.");
 
-            return new AuthorizationRequestCheck(AuthorizationRequestStatus.Valid, null, null, client.ClientName, client.ClientUri, request.RedirectUri, McpScopes.Requested(request.Scope), expectedResource);
+            return new AuthorizationRequestCheck(AuthorizationRequestStatus.Valid, null, null, client.ClientName, client.ClientUri, request.RedirectUri, McpScopes.Requested(request.Scope), expectedResource, client.RedirectUris);
         }
 
         /// <summary>Records the user's approval and returns the one-time code. Re-approving an app the user already connected updates that connection instead of adding a second one.</summary>
         public async Task<string> ApproveAsync(Guid applicationUserId, AuthorizationRequest request, string resource, McpPermissionSet permissions, CancellationToken ct = default)
         {
-            var client = await db.McpOAuthClients.SingleAsync(c => c.ClientId == request.ClientId, ct);
+            var client = await UpsertClientAsync(request.ClientId, ct);
             var stamp = await SecurityStampAsync(applicationUserId, ct);
 
             var grant = await db.McpGrants.FirstOrDefaultAsync(g => g.ApplicationUserId == applicationUserId && g.McpOAuthClientId == client.Id && g.RevokedAt == null, ct);
@@ -115,6 +70,47 @@ namespace Schuly.Infrastructure.Mcp
             });
             await db.SaveChangesAsync(ct);
             return code;
+        }
+
+        /// <summary>Keeps the stored snapshot of a client's metadata document current. Only an approving user's request writes it, never an anonymous one.</summary>
+        private async Task<McpOAuthClient> UpsertClientAsync(string? clientId, CancellationToken ct)
+        {
+            var (metadata, error) = await clients.ResolveAsync(clientId, ct);
+            if (metadata is null)
+                throw new InvalidOperationException(error!.Description);
+
+            for (var attempt = 0; ; attempt++)
+            {
+                var client = await db.McpOAuthClients.SingleOrDefaultAsync(c => c.ClientId == metadata.ClientId, ct);
+                if (client is null)
+                {
+                    client = new McpOAuthClient { Id = Guid.NewGuid(), ClientId = metadata.ClientId, ClientName = metadata.ClientName };
+                    db.McpOAuthClients.Add(client);
+                }
+                client.ClientName = metadata.ClientName;
+                client.RedirectUris = metadata.RedirectUris.ToList();
+                client.ClientUri = metadata.ClientUri;
+                client.LogoUri = metadata.LogoUri;
+                client.MetadataFetchedAt = metadata.FetchedAt;
+                client.MetadataExpiresAt = metadata.ExpiresAt;
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                    return client;
+                }
+                catch (DbUpdateException) when (attempt == 0)
+                {
+                    // Two first approvals of the same app raced on the unique client_id: detach ours and update theirs.
+                    db.Entry(client).State = EntityState.Detached;
+                }
+            }
+        }
+
+        /// <summary>The client's logo as a data URI fetched by the server, so the consent page never makes the browser contact the client's host.</summary>
+        public async Task<string?> GetLogoDataUriAsync(string? clientId, CancellationToken ct = default)
+        {
+            var (metadata, _) = await clients.ResolveAsync(clientId, ct);
+            return metadata is null ? null : await clients.GetLogoDataUriAsync(metadata, ct);
         }
 
         public async Task<(TokenResponse? Response, OAuthError? Error)> ExchangeCodeAsync(string? clientId, string? code, string? redirectUri, string? codeVerifier, string? resource, string expectedResource, CancellationToken ct = default)
@@ -189,15 +185,15 @@ namespace Schuly.Infrastructure.Mcp
             return (await IssueTokensAsync(grant, stored.Resource, ct), null);
         }
 
-        /// <summary>RFC 7009. Revoking a refresh token ends the whole connection; revoking an access token ends just that token. Unknown tokens are not an error.</summary>
+        /// <summary>RFC 7009. The client_id must be the one the grant was issued to. Revoking a refresh token ends the whole connection; revoking an access token ends just that token. Unknown tokens are not an error.</summary>
         public async Task RevokeTokenAsync(string? token, string? clientId, CancellationToken ct = default)
         {
-            if (string.IsNullOrEmpty(token))
+            if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(clientId))
                 return;
 
             var hash = McpSecrets.Hash(token);
             var stored = await db.McpTokens.Include(t => t.McpGrant).ThenInclude(g => g!.McpOAuthClient).SingleOrDefaultAsync(t => t.TokenHash == hash, ct);
-            if (stored?.McpGrant is not { } grant || (clientId is not null && grant.McpOAuthClient?.ClientId != clientId))
+            if (stored?.McpGrant is not { } grant || grant.McpOAuthClient?.ClientId != clientId)
                 return;
 
             if (stored.Kind == McpTokenKind.Refresh)
@@ -297,14 +293,11 @@ namespace Schuly.Infrastructure.Mcp
             var activityCutoff = now - McpActivityLog.Retention;
             var activity = await db.McpActivities.Where(a => a.CreatedAt < activityCutoff).ToListAsync(ct);
             db.McpActivities.RemoveRange(activity);
-            var unusedCutoff = now - Options.UnusedClientLifetime;
-            var unusedClients = await db.McpOAuthClients.Where(c => c.CreatedAt < unusedCutoff && !db.McpGrants.Any(g => g.McpOAuthClientId == c.Id)).ToListAsync(ct);
-            db.McpOAuthClients.RemoveRange(unusedClients);
             db.McpAuthorizationCodes.RemoveRange(codes);
             db.McpTokens.RemoveRange(tokens);
             db.McpGrants.RemoveRange(grants);
             await db.SaveChangesAsync(ct);
-            return codes.Count + tokens.Count + grants.Count + activity.Count + unusedClients.Count;
+            return codes.Count + tokens.Count + grants.Count + activity.Count;
         }
 
         public static IReadOnlyList<string> RedirectHosts(IEnumerable<string> redirectUris) => redirectUris
@@ -352,6 +345,5 @@ namespace Schuly.Infrastructure.Mcp
 
         private static OAuthError InvalidGrant(string description) => new("invalid_grant", description);
 
-        private static string? Truncate(string? value, int max) => value is null ? null : value.Length <= max ? value : value[..max];
     }
 }

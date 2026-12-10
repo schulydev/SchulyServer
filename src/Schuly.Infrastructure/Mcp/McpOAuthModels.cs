@@ -20,19 +20,12 @@ namespace Schuly.Infrastructure.Mcp
         public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(30);
         public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromSeconds(60);
         public int MaxApiKeysPerUser { get; set; } = 20;
-        /// <summary>Registration is anonymous by design (RFC 7591), so a global ceiling keeps it from filling the table.</summary>
-        public int MaxClientRegistrationsPerHour { get; set; } = 300;
 
-        public int MaxClientRegistrationsPerIpPerDay { get; set; } = 20;
+        /// <summary>Client metadata documents are fetched from URLs anyone can name, so lookups that miss the cache are capped per caller address and per target host.</summary>
+        public int MaxMetadataFetchesPerIpPerMinute { get; set; } = 20;
 
-        /// <summary>A registered client nobody ever approved is deleted after this.</summary>
-        public TimeSpan UnusedClientLifetime { get; set; } = TimeSpan.FromHours(24);
+        public int MaxMetadataFetchesPerHostPerMinute { get; set; } = 10;
     }
-
-    /// <summary>RFC 7591 client metadata. Only what a public client needs; everything else is ignored.</summary>
-    public record ClientRegistrationRequest([property: JsonPropertyName("redirect_uris")] List<string>? RedirectUris, [property: JsonPropertyName("client_name")] string? ClientName, [property: JsonPropertyName("client_uri")] string? ClientUri, [property: JsonPropertyName("token_endpoint_auth_method")] string? TokenEndpointAuthMethod, [property: JsonPropertyName("grant_types")] List<string>? GrantTypes, [property: JsonPropertyName("response_types")] List<string>? ResponseTypes, [property: JsonPropertyName("software_id")] string? SoftwareId, [property: JsonPropertyName("software_version")] string? SoftwareVersion, [property: JsonPropertyName("scope")] string? Scope);
-
-    public record ClientRegistrationResponse([property: JsonPropertyName("client_id")] string ClientId, [property: JsonPropertyName("client_id_issued_at")] long ClientIdIssuedAt, [property: JsonPropertyName("client_name")] string ClientName, [property: JsonPropertyName("redirect_uris")] IReadOnlyList<string> RedirectUris, [property: JsonPropertyName("token_endpoint_auth_method")] string TokenEndpointAuthMethod, [property: JsonPropertyName("grant_types")] IReadOnlyList<string> GrantTypes, [property: JsonPropertyName("response_types")] IReadOnlyList<string> ResponseTypes, [property: JsonPropertyName("scope")] string Scope);
 
     /// <summary>The query of an authorization request, exactly as the client sent it.</summary>
     public record AuthorizationRequest(string? ResponseType, string? ClientId, string? RedirectUri, string? Scope, string? State, string? CodeChallenge, string? CodeChallengeMethod, string? Resource);
@@ -48,7 +41,7 @@ namespace Schuly.Infrastructure.Mcp
         Redirect,
     }
 
-    public record AuthorizationRequestCheck(AuthorizationRequestStatus Status, string? Error, string? ErrorDescription, string? ClientName, string? ClientUri, string? RedirectUri, McpPermissionSet Requested, string? Resource)
+    public record AuthorizationRequestCheck(AuthorizationRequestStatus Status, string? Error, string? ErrorDescription, string? ClientName, string? ClientUri, string? RedirectUri, McpPermissionSet Requested, string? Resource, IReadOnlyList<string>? ClientRedirectUris = null)
     {
         public static AuthorizationRequestCheck Fatal(string error, string description) => new(AuthorizationRequestStatus.Fatal, error, description, null, null, null, McpPermissionSet.None(), null);
     }

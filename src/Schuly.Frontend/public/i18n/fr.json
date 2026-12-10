@@ -1255,7 +1255,9 @@
       "codex1": "Lance ces commandes ou ajoute le serveur à ~/.codex/config.toml.",
       "codex2": "Termine la connexion dans ton navigateur quand codex mcp login l'ouvre.",
       "envRead": "Lis la clé depuis une variable d'environnement.",
-      "keyDescription": "Clé API MCP Schuly"
+      "keyDescription": "Clé API MCP Schuly",
+      "cimdHint": "La connexion par le navigateur nécessite une app qui prend en charge les documents de métadonnées d'ID client. Si la connexion échoue, utilise plutôt une clé API.",
+      "cimdHintNoKey": "La connexion nécessite une app qui prend en charge les documents de métadonnées d'ID client. En cas d'échec, ChatGPT ne peut pas encore se connecter, car il n'accepte pas les clés API."
     },
     "connections": {
       "title": "Apps connectées",
@@ -1318,7 +1320,9 @@
       "checking": "Vérification de la demande…",
       "title": "{{name}} veut accéder à ton compte Schuly",
       "return": "Après ta décision, tu retournes sur",
-      "website": "Site de l'app : {{uri}}",
+      "identified": "Cette app est identifiée par {{host}}.",
+      "website": "Site de l'app : {{host}}",
+      "nameUnverified": "L'app a choisi son nom elle-même, vérifie donc les sites ci-dessus.",
       "trust": "N'autorise que des apps de confiance. Elles voient les données que tu autorises ci-dessous.",
       "allow": "Autoriser",
       "later": "Tu peux le modifier ou le révoquer plus tard sur la page MCP.",

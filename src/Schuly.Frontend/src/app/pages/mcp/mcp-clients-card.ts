@@ -67,6 +67,9 @@ import { CopyBlock } from '../../shared/copy-block';
               @if (guide.note) {
                 <p class="text-muted-foreground text-sm">{{ guide.note }}</p>
               }
+              @if (guide.signInHint) {
+                <p class="text-muted-foreground text-sm">{{ guide.signInHint }}</p>
+              }
 
               <p class="text-sm">
                 <span class="font-medium">{{ 'mcp.clients.next' | translate }}</span>

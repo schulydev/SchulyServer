@@ -396,14 +396,11 @@ namespace Schuly.Infrastructure
             modelBuilder.Entity<McpOAuthClient>(entity =>
             {
                 entity.HasKey(c => c.Id);
-                entity.Property(c => c.ClientId).HasMaxLength(64).IsRequired();
+                entity.Property(c => c.ClientId).HasMaxLength(2048).IsRequired();
                 entity.Property(c => c.ClientName).HasMaxLength(200).IsRequired();
                 entity.Property(c => c.ClientUri).HasMaxLength(2000);
-                entity.Property(c => c.SoftwareId).HasMaxLength(200);
-                entity.Property(c => c.SoftwareVersion).HasMaxLength(100);
-                entity.Property(c => c.RegistrationIpHash).HasMaxLength(64);
+                entity.Property(c => c.LogoUri).HasMaxLength(2000);
                 entity.HasIndex(c => c.ClientId).IsUnique();
-                entity.HasIndex(c => new { c.RegistrationIpHash, c.CreatedAt });
             });
 
             modelBuilder.Entity<McpGrant>(entity =>

@@ -1,0 +1,352 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
+
+namespace Schuly.Infrastructure.Mcp
+{
+    /// <summary>What a client's metadata document said, after validation. Names and URLs are untrusted display text.</summary>
+    public record McpClientMetadata(string ClientId, string ClientName, IReadOnlyList<string> RedirectUris, string? ClientUri, string? LogoUri, DateTime FetchedAt, DateTime ExpiresAt);
+
+    /// <summary>
+    /// OAuth Client ID Metadata Documents: the <c>client_id</c> is an https URL, and the document served there is the client's registration. The URL is attacker
+    /// controlled, so every fetch goes through <see cref="SsrfGuard"/>, never follows redirects, and is bounded in time, size and rate.
+    /// </summary>
+    public sealed class McpClientMetadataFetcher : IDisposable
+    {
+        public const int MaxClientIdBytes = 2048;
+        public const int MaxDocumentBytes = 64 * 1024;
+        public const int MaxLogoBytes = 128 * 1024;
+        public const int MaxRedirectUris = 10;
+        public const int MaxNameLength = 200;
+        public const int MaxUrlLength = 2000;
+        public static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(5);
+        public static readonly TimeSpan MinCacheTime = TimeSpan.FromMinutes(5);
+        public static readonly TimeSpan MaxCacheTime = TimeSpan.FromHours(24);
+        public static readonly TimeSpan DefaultCacheTime = TimeSpan.FromHours(1);
+
+        private const int MaxCacheEntries = 2000;
+        private static readonly string[] DisallowedHostSuffixes = [".local", ".localhost", ".internal", ".localdomain", ".lan", ".home.arpa", ".corp", ".intranet"];
+        private static readonly string[] CredentialQueryNames = ["secret", "token", "password", "passwd", "key", "code", "sig", "signature", "auth", "credential", "session"];
+
+        private readonly HttpClient _http;
+        private readonly IOptions<McpOAuthOptions> _options;
+        private readonly TimeProvider _time;
+        private readonly IHttpContextAccessor? _accessor;
+        private readonly ConcurrentDictionary<string, CacheEntry> _cache = new(StringComparer.Ordinal);
+        private readonly RateWindow _perIp = new();
+        private readonly RateWindow _perHost = new();
+
+        /// <param name="handler">Tests only: replaces the guarded socket handler with a fake one. Null in production.</param>
+        public McpClientMetadataFetcher(IOptions<McpOAuthOptions> options, TimeProvider time, IHttpContextAccessor? accessor = null, HttpMessageHandler? handler = null)
+        {
+            _options = options;
+            _time = time;
+            _accessor = accessor;
+            _http = new HttpClient(handler ?? CreateGuardedHandler(), disposeHandler: true) { Timeout = FetchTimeout };
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("Schuly-MCP-OAuth/1.0");
+        }
+
+        public static HttpMessageHandler CreateGuardedHandler(Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
+        {
+            resolve ??= SsrfGuard.SystemResolve;
+            return new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false,
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.None,
+                ConnectTimeout = FetchTimeout,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+                MaxResponseHeadersLength = 16,
+                ConnectCallback = (context, ct) => SsrfGuard.ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, resolve, ct),
+            };
+        }
+
+        private DateTime Now => _time.GetUtcNow().UtcDateTime;
+
+        /// <summary>A client_id must be an https URL with a path, no fragment, no credentials, on a public-looking DNS name at the default port.</summary>
+        public static Uri? ParseClientId(string? clientId)
+        {
+            if (string.IsNullOrEmpty(clientId) || Encoding.UTF8.GetByteCount(clientId) > MaxClientIdBytes || clientId.Contains('#'))
+                return null;
+            if (!Uri.TryCreate(clientId, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+                return null;
+            if (uri.AbsolutePath.Length <= 1)
+                return null;
+            // Dot segments are normalized away by Uri, so they have to be refused on the raw string.
+            var rawPath = clientId[(clientId.IndexOf("://", StringComparison.Ordinal) + 3)..];
+            rawPath = rawPath[Math.Max(0, rawPath.IndexOf('/'))..];
+            var pathOnly = rawPath.Split('?')[0];
+            if (pathOnly.Split('/').Any(s => s is "." or ".." || s.Equals("%2e", StringComparison.OrdinalIgnoreCase) || s.Equals("%2e%2e", StringComparison.OrdinalIgnoreCase)))
+                return null;
+            if (!IsPlausiblePublicUrl(uri))
+                return null;
+            if (!string.IsNullOrEmpty(uri.Query))
+            {
+                foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var name = Uri.UnescapeDataString(pair.Split('=')[0]).ToLowerInvariant();
+                    if (CredentialQueryNames.Any(name.Contains))
+                        return null;
+                }
+            }
+            return uri;
+        }
+
+        private static bool IsPlausiblePublicUrl(Uri uri)
+        {
+            if (uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) || uri.Port != 443)
+                return false;
+            // Decimal, octal and hex IPv4 forms (https://2130706433/) are normalized by Uri to an IP host type, so one check covers them all.
+            if (uri.HostNameType is not UriHostNameType.Dns)
+                return false;
+            var host = uri.Host.TrimEnd('.').ToLowerInvariant();
+            if (!host.Contains('.') || host == "localhost" || DisallowedHostSuffixes.Any(host.EndsWith))
+                return false;
+            return !IPAddress.TryParse(host, out _);
+        }
+
+        public async Task<(McpClientMetadata? Metadata, OAuthError? Error)> ResolveAsync(string? clientId, CancellationToken ct = default)
+        {
+            var uri = ParseClientId(clientId);
+            if (uri is null)
+                return (null, new OAuthError("invalid_client", "client_id must be an https URL with a path (a client ID metadata document), without fragment or credentials."));
+
+            if (_cache.TryGetValue(clientId!, out var cached) && cached.Metadata.ExpiresAt > Now)
+                return (cached.Metadata, null);
+
+            if (!AllowFetch(uri.Host))
+                return (null, new OAuthError("temporarily_unavailable", "Too many client lookups. Try again in a minute."));
+
+            try
+            {
+                var document = await GetAsync(uri, "application/json", MaxDocumentBytes, ct);
+                if (!IsJson(document.ContentType))
+                    return (null, Invalid("The client metadata document must be served as application/json."));
+
+                var metadata = Parse(clientId!, document.Body, document.CacheLifetime);
+                Store(metadata);
+                return (metadata, null);
+            }
+            catch (ClientMetadataException ex)
+            {
+                return (null, Invalid(ex.Message));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or System.Net.Sockets.SocketException && !ct.IsCancellationRequested)
+            {
+                return (null, Invalid("The client metadata document could not be fetched."));
+            }
+        }
+
+        /// <summary>The client's logo as a data URI, so the user's browser never contacts the client's host. Null when there is none or it is not a plain image.</summary>
+        public async Task<string?> GetLogoDataUriAsync(McpClientMetadata metadata, CancellationToken ct = default)
+        {
+            if (metadata.LogoUri is null || !_cache.TryGetValue(metadata.ClientId, out var entry))
+                return null;
+            if (entry.LogoTried)
+                return entry.LogoDataUri;
+
+            string? dataUri = null;
+            if (Uri.TryCreate(metadata.LogoUri, UriKind.Absolute, out var logo) && IsPlausiblePublicUrl(logo) && AllowFetch(logo.Host))
+            {
+                try
+                {
+                    var image = await GetAsync(logo, "image/png,image/jpeg,image/webp,image/gif", MaxLogoBytes, ct);
+                    if (SniffImage(image.Body) is { } mime)
+                        dataUri = $"data:{mime};base64,{Convert.ToBase64String(image.Body)}";
+                }
+                catch (Exception ex) when (ex is ClientMetadataException or HttpRequestException or TaskCanceledException or IOException)
+                {
+                    // A missing logo is never fatal: the consent screen simply shows none.
+                }
+            }
+
+            entry.LogoDataUri = dataUri;
+            entry.LogoTried = true;
+            return dataUri;
+        }
+
+        private void Store(McpClientMetadata metadata)
+        {
+            if (_cache.Count >= MaxCacheEntries)
+            {
+                foreach (var key in _cache.Where(p => p.Value.Metadata.ExpiresAt <= Now).Select(p => p.Key).ToList())
+                    _cache.TryRemove(key, out _);
+                if (_cache.Count >= MaxCacheEntries)
+                    foreach (var key in _cache.OrderBy(p => p.Value.Metadata.FetchedAt).Take(MaxCacheEntries / 10).Select(p => p.Key).ToList())
+                        _cache.TryRemove(key, out _);
+            }
+            _cache[metadata.ClientId] = new CacheEntry(metadata);
+        }
+
+        private bool AllowFetch(string host)
+        {
+            var ip = _accessor?.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var options = _options.Value;
+            // Checked in this order and both counted, so a flood against one host also uses up the caller's own budget.
+            return _perIp.TryAcquire(ip, options.MaxMetadataFetchesPerIpPerMinute, Now) & _perHost.TryAcquire(host.ToLowerInvariant(), options.MaxMetadataFetchesPerHostPerMinute, Now);
+        }
+
+        private async Task<Fetched> GetAsync(Uri uri, string accept, int maxBytes, CancellationToken ct)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(FetchTimeout);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.Accept.ParseAdd(accept);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+
+            if ((int)response.StatusCode is >= 300 and < 400)
+                throw new ClientMetadataException("The client metadata URL redirects. Redirects are not followed; serve the document at the client_id URL itself.");
+            if (!response.IsSuccessStatusCode)
+                throw new ClientMetadataException($"The client metadata URL answered {(int)response.StatusCode}.");
+            if (response.Content.Headers.ContentLength > maxBytes)
+                throw new ClientMetadataException($"The response is larger than {maxBytes / 1024} KB.");
+
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, timeout.Token)) > 0)
+            {
+                if (buffer.Length + read > maxBytes)
+                    throw new ClientMetadataException($"The response is larger than {maxBytes / 1024} KB.");
+                buffer.Write(chunk, 0, read);
+            }
+
+            var control = response.Headers.CacheControl;
+            var lifetime = control?.NoStore == true || control?.NoCache == true ? MinCacheTime : control?.MaxAge ?? DefaultCacheTime;
+            lifetime = lifetime < MinCacheTime ? MinCacheTime : lifetime > MaxCacheTime ? MaxCacheTime : lifetime;
+            return new Fetched(buffer.ToArray(), response.Content.Headers.ContentType?.MediaType, lifetime);
+        }
+
+        private McpClientMetadata Parse(string clientId, byte[] body, TimeSpan lifetime)
+        {
+            JsonDocument json;
+            try
+            {
+                json = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
+            }
+            catch (JsonException)
+            {
+                throw new ClientMetadataException("The client metadata document is not valid JSON.");
+            }
+
+            using (json)
+            {
+                var root = json.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    throw new ClientMetadataException("The client metadata document must be a JSON object.");
+
+                if (Str(root, "client_id") != clientId)
+                    throw new ClientMetadataException("client_id in the document must equal the URL it was fetched from.");
+                if (root.TryGetProperty("client_secret", out _) || root.TryGetProperty("client_secret_expires_at", out _))
+                    throw new ClientMetadataException("Clients of this server are public: the document must not contain a client_secret.");
+                if (root.TryGetProperty("token_endpoint_auth_method", out var method) && !(method.ValueKind == JsonValueKind.String && method.GetString() == McpOAuthService.AuthMethodNone))
+                    throw new ClientMetadataException("token_endpoint_auth_method must be \"none\".");
+
+                if (!root.TryGetProperty("redirect_uris", out var uris) || uris.ValueKind != JsonValueKind.Array || uris.GetArrayLength() is 0 or > MaxRedirectUris)
+                    throw new ClientMetadataException($"redirect_uris must list between 1 and {MaxRedirectUris} URIs.");
+                var redirects = new List<string>();
+                foreach (var item in uris.EnumerateArray())
+                {
+                    var value = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+                    if (!RedirectUris.IsAllowedForRegistration(value))
+                        throw new ClientMetadataException("A redirect URI is not allowed. Use https, a private-use scheme, or http on a loopback address.");
+                    redirects.Add(value!);
+                }
+
+                var host = new Uri(clientId).Host;
+                var name = Clean(Str(root, "client_name"), MaxNameLength);
+                var clientUri = HttpsOrNull(Str(root, "client_uri"));
+                var logoUri = HttpsOrNull(Str(root, "logo_uri"));
+                var now = Now;
+                return new McpClientMetadata(clientId, string.IsNullOrWhiteSpace(name) ? host : name, redirects.Distinct(StringComparer.Ordinal).ToList(), clientUri, logoUri, now, now.Add(lifetime));
+            }
+        }
+
+        private static string? Str(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+        private static string? HttpsOrNull(string? value)
+        {
+            if (value is null || value.Length > MaxUrlLength || !Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo))
+                return null;
+            return value;
+        }
+
+        /// <summary>Removes control and bidirectional-override characters (they can reorder what the user reads), collapses whitespace, truncates.</summary>
+        public static string Clean(string? value, int max)
+        {
+            if (value is null)
+                return "";
+            var builder = new StringBuilder();
+            foreach (var c in value)
+            {
+                if (char.IsControl(c) && !char.IsWhiteSpace(c))
+                    continue;
+                if (c is >= '‪' and <= '‮' or >= '⁦' and <= '⁩' or '‎' or '‏' or '؜' or '​' or '﻿')
+                    continue;
+                builder.Append(char.IsWhiteSpace(c) ? ' ' : c);
+            }
+            var text = string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            return text.Length <= max ? text : text[..max];
+        }
+
+        private static bool IsJson(string? mediaType) => mediaType is not null && (mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
+
+        private static OAuthError Invalid(string description) => new("invalid_client", description);
+
+        private static string? SniffImage(byte[] b)
+        {
+            if (b.Length > 12 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47)
+                return "image/png";
+            if (b.Length > 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF)
+                return "image/jpeg";
+            if (b.Length > 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8')
+                return "image/gif";
+            if (b.Length > 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P')
+                return "image/webp";
+            return null;
+        }
+
+        public void Dispose() => _http.Dispose();
+
+        private sealed record Fetched(byte[] Body, string? ContentType, TimeSpan CacheLifetime);
+
+        private sealed class ClientMetadataException(string message) : Exception(message);
+
+        private sealed class CacheEntry(McpClientMetadata metadata)
+        {
+            public McpClientMetadata Metadata { get; } = metadata;
+            public string? LogoDataUri { get; set; }
+            public bool LogoTried { get; set; }
+        }
+
+        /// <summary>A fixed one-minute window per key, in memory. Good enough: it only has to blunt floods, and a restart forgiving everyone is harmless.</summary>
+        private sealed class RateWindow
+        {
+            private readonly Dictionary<string, (DateTime Start, int Count)> _windows = new();
+            private readonly object _gate = new();
+
+            public bool TryAcquire(string key, int limit, DateTime now)
+            {
+                lock (_gate)
+                {
+                    if (_windows.Count > 10_000)
+                        foreach (var stale in _windows.Where(w => now - w.Value.Start > TimeSpan.FromMinutes(1)).Select(w => w.Key).ToList())
+                            _windows.Remove(stale);
+
+                    var (start, count) = _windows.TryGetValue(key, out var w) && now - w.Start <= TimeSpan.FromMinutes(1) ? w : (now, 0);
+                    if (count >= limit)
+                        return false;
+                    _windows[key] = (start, count + 1);
+                    return true;
+                }
+            }
+        }
+    }
+}

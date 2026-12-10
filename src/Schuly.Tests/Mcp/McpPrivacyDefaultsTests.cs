@@ -81,7 +81,7 @@ namespace Schuly.Tests.Mcp
         private static McpApiKeyService Keys(Schuly.Infrastructure.SchulyDbContext db)
         {
             var options = Options.Create(new McpOAuthOptions());
-            return new McpApiKeyService(db, new McpOAuthService(db, options, TimeProvider.System), options, TimeProvider.System);
+            return new McpApiKeyService(db, new McpOAuthService(db, options, TimeProvider.System, new McpClientMetadataFetcher(options, TimeProvider.System)), options, TimeProvider.System);
         }
 
         [Test]

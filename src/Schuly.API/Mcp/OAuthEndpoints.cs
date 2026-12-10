@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.WebUtilities;
 using Schuly.Application.Queries.Mcp;
@@ -7,13 +6,12 @@ using Schuly.Infrastructure.Mcp;
 namespace Schuly.API.Mcp
 {
     /// <summary>
-    /// The anonymous half of the authorization server: metadata (RFC 8414), dynamic client registration (RFC 7591), the authorization redirect, the token
+    /// The anonymous half of the authorization server: metadata (RFC 8414), the authorization redirect, the token
     /// endpoint and revocation (RFC 7009). Consent itself happens in the web app at <c>/connect/authorize</c>, which uses the user's normal signed-in session.
     /// </summary>
     public static class OAuthEndpoints
     {
         public const string ConsentPath = "/connect/authorize";
-        public const string RegistrationRateLimit = "mcp-oauth-register";
         public const string TokenRateLimit = "mcp-oauth-token";
 
         public static IEndpointRouteBuilder MapSchulyOAuthEndpoints(this IEndpointRouteBuilder app)
@@ -21,10 +19,11 @@ namespace Schuly.API.Mcp
             app.MapGet("/.well-known/oauth-authorization-server", Metadata).AllowAnonymous().ExcludeFromDescription();
 
             var oauth = app.MapGroup("/oauth").AllowAnonymous().ExcludeFromDescription().WithHttpLogging(Microsoft.AspNetCore.HttpLogging.HttpLoggingFields.None);
-            oauth.MapPost("/register", RegisterAsync).RequireRateLimiting(RegistrationRateLimit);
             oauth.MapGet("/authorize", AuthorizeAsync);
             oauth.MapPost("/token", TokenAsync).DisableAntiforgery().RequireRateLimiting(TokenRateLimit);
             oauth.MapPost("/revoke", RevokeAsync).DisableAntiforgery().RequireRateLimiting(TokenRateLimit);
+            // There is no client registration endpoint: clients identify themselves with a client ID metadata document. Anything else under /oauth is a plain 404.
+            oauth.MapFallback("{*path}", () => Results.NotFound());
             return app;
         }
 
@@ -33,7 +32,6 @@ namespace Schuly.API.Mcp
             ["issuer"] = urls.Issuer,
             ["authorization_endpoint"] = urls.Issuer + "/oauth/authorize",
             ["token_endpoint"] = urls.Issuer + "/oauth/token",
-            ["registration_endpoint"] = urls.Issuer + "/oauth/register",
             ["revocation_endpoint"] = urls.Issuer + "/oauth/revoke",
             ["response_types_supported"] = McpOAuthService.ResponseTypes,
             ["response_modes_supported"] = new[] { "query" },
@@ -41,30 +39,11 @@ namespace Schuly.API.Mcp
             ["code_challenge_methods_supported"] = new[] { Pkce.Method },
             ["token_endpoint_auth_methods_supported"] = new[] { McpOAuthService.AuthMethodNone },
             ["revocation_endpoint_auth_methods_supported"] = new[] { McpOAuthService.AuthMethodNone },
+            ["client_id_metadata_document_supported"] = true,
             ["scopes_supported"] = McpScopes.Supported,
             ["authorization_response_iss_parameter_supported"] = true,
             ["service_documentation"] = urls.Issuer + "/ai/mcp",
         }));
-
-        private static async Task<IResult> RegisterAsync(HttpContext context, McpOAuthService oauth)
-        {
-            ClientRegistrationRequest? request;
-            try
-            {
-                request = await context.Request.ReadFromJsonAsync<ClientRegistrationRequest>(context.RequestAborted);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException or BadHttpRequestException)
-            {
-                return Error("invalid_client_metadata", "The body must be a JSON client metadata document.");
-            }
-            if (request is null)
-                return Error("invalid_client_metadata", "The body must be a JSON client metadata document.");
-
-            var (response, error) = await oauth.RegisterClientAsync(request, context.Connection.RemoteIpAddress?.ToString(), context.RequestAborted);
-            return error is not null
-                ? Error(error.Error, error.Description, error.Error == "temporarily_unavailable" ? StatusCodes.Status429TooManyRequests : StatusCodes.Status400BadRequest)
-                : NoStore(Results.Json(response, statusCode: StatusCodes.Status201Created));
-        }
 
         /// <summary>
         /// Never shows anything itself. A request whose client or redirect URI cannot be trusted goes to the consent page, which explains the problem; an error the

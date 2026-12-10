@@ -72,6 +72,15 @@ answers only the picture's owner, so clients load pictures with their bearer tok
 `/mcp` is a stateless Streamable HTTP server. Its tools live in `Schuly.API/Mcp/Tools`, and its auth
 lives in `Schuly.Infrastructure/Mcp`. MCP tokens and `/api` JWTs don't work on each other's endpoints.
 
+Apps sign in through Schuly's own OAuth 2.1 server (code + PKCE S256, rotating refresh tokens). There is
+no dynamic client registration: an app's `client_id` is an https URL that serves its client metadata
+document ([OAuth Client ID Metadata Documents](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/)),
+and the server advertises `client_id_metadata_document_supported`. `McpClientMetadataFetcher` fetches it
+through `SsrfGuard` (public addresses only, checked when the socket connects; no redirects, 5 s, 64 KB,
+JSON only), validates it and caches it by its `Cache-Control` (5 minutes to 24 hours). The consent page
+shows the app's name next to its website and redirect hosts, because the name is the app's own claim, and
+shows the logo through a copy the server fetched. Apps without support use an API key.
+
 Every tool needs `[McpAccess(area, level)]`, and deletes also need `[McpDestructive]`. A new tool
 without `[McpAccess]` is visible to every connection.
 

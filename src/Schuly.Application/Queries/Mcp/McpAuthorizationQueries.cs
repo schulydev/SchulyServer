@@ -21,7 +21,12 @@ namespace Schuly.Application.Queries.Mcp
             var check = await oauth.CheckAuthorizationRequestAsync(request, urls.Resource, cancellationToken);
             var host = check.RedirectUri is null ? null : McpOAuthService.RedirectHosts([check.RedirectUri]).FirstOrDefault();
             var redirect = check.Status == AuthorizationRequestStatus.Redirect ? McpRedirects.Error(check.RedirectUri!, check.Error!, check.ErrorDescription, request.State, urls.Issuer) : null;
-            return Result.Success(new McpAuthorizationRequestDto(check.Status == AuthorizationRequestStatus.Valid, check.Error, check.ErrorDescription, check.ClientName, check.ClientUri, host, check.Requested, redirect));
+            var valid = check.Status == AuthorizationRequestStatus.Valid;
+            var logo = valid ? await oauth.GetLogoDataUriAsync(request.ClientId, cancellationToken) : null;
+            var clientUriHost = check.ClientUri is not null && Uri.TryCreate(check.ClientUri, UriKind.Absolute, out var site) ? site.Host : null;
+            var clientIdHost = valid && Uri.TryCreate(request.ClientId, UriKind.Absolute, out var id) ? id.Host : null;
+            var redirectHosts = check.ClientRedirectUris is null ? [] : McpOAuthService.RedirectHosts(check.ClientRedirectUris);
+            return Result.Success(new McpAuthorizationRequestDto(valid, check.Error, check.ErrorDescription, check.ClientName, check.ClientUri, clientUriHost, host, redirectHosts, clientIdHost, logo, check.Requested, redirect));
         }
     }
 

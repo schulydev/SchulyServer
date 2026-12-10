@@ -24,7 +24,11 @@ export interface McpAuthorizationRequestResult {
   errorDescription?: string | null;
   clientName?: string | null;
   clientUri?: string | null;
+  clientUriHost?: string | null;
   redirectHost?: string | null;
+  redirectHosts: string[];
+  clientIdHost?: string | null;
+  logoDataUri?: string | null;
   requested: McpPermissionSet;
   redirectUrl?: string | null;
 }

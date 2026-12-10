@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Authentication;
 using ModelContextProtocol;
 using ModelContextProtocol.AspNetCore;
@@ -22,6 +23,7 @@ namespace Schuly.API.Mcp
             services.Configure<McpOAuthOptions>(configuration.GetSection(McpOAuthOptions.SectionName));
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<McpPublicUrls>();
+            services.AddSingleton(sp => new McpClientMetadataFetcher(sp.GetRequiredService<IOptions<McpOAuthOptions>>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IHttpContextAccessor>()));
             services.AddScoped<McpOAuthService>();
             services.AddScoped<McpApiKeyService>();
             services.AddScoped<McpActivityLog>();
@@ -66,9 +68,6 @@ namespace Schuly.API.Mcp
                 options.AddPolicy(RateLimitPolicy, context => RateLimitPartition.GetSlidingWindowLimiter(
                     "mcp:" + PartitionKey(context),
                     _ => new SlidingWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6 }));
-                options.AddPolicy(OAuthEndpoints.RegistrationRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
-                    "reg:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(10) }));
                 options.AddPolicy(OAuthEndpoints.TokenRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
                     "tok:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));

@@ -46,6 +46,12 @@ registry - no DLL baked into the image).
    for its own tools. Without it the origin is taken from each request, which breaks as soon as
    the proxy's scheme or host do not reach the backend unchanged.
 
+   AI apps sign in with client ID metadata documents (no dynamic client registration, no
+   `/oauth/register`). The backend fetches each app's document from the URL it uses as its
+   `client_id`, so it needs outbound https to the public internet. It refuses private, loopback and
+   link-local targets. The update that introduced this deleted all earlier app connections; users
+   connect their apps again.
+
 ## Helply's workspace (optional sandbox)
 
 Helply can run code (Python with pandas, numpy, openpyxl, pypdf, pdfplumber and matplotlib) on the

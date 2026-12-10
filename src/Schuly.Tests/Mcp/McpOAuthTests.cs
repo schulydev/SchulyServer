@@ -63,12 +63,14 @@ namespace Schuly.Tests.Mcp
 
             var check = await oauth.CheckAuthorizationRequestAsync(Request(clientId, Pkce.ChallengeFor(Verifier), redirect: "https://evil.example/callback"), Resource);
             var prefix = await oauth.CheckAuthorizationRequestAsync(Request(clientId, Pkce.ChallengeFor(Verifier), redirect: Redirect + "/extra"), Resource);
-            var unknownClient = await oauth.CheckAuthorizationRequestAsync(Request("mcp_nope", Pkce.ChallengeFor(Verifier)), Resource);
+            var unknownClient = await oauth.CheckAuthorizationRequestAsync(Request("https://unknown.example/client.json", Pkce.ChallengeFor(Verifier)), Resource);
 
             await Assert.That(check.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
             await Assert.That(check.RedirectUri).IsNull();
             await Assert.That(prefix.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
             await Assert.That(unknownClient.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
+            // A legacy registered id (not a URL) is no longer a client at all.
+            await Assert.That((await oauth.CheckAuthorizationRequestAsync(Request("mcp_nope", Pkce.ChallengeFor(Verifier)), Resource)).Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
         }
 
         [Test]
@@ -93,31 +95,6 @@ namespace Schuly.Tests.Mcp
 
             foreach (var good in new[] { "https://claude.ai/api/mcp/auth_callback", "http://127.0.0.1:1234/cb", "http://localhost/cb", "http://[::1]:9000/cb", "cursor://anysphere.cursor-mcp/oauth/callback" })
                 await Assert.That(RedirectUris.IsAllowedForRegistration(good)).IsTrue().Because(good);
-        }
-
-        [Test]
-        public async Task Registration_only_accepts_public_clients()
-        {
-            using var db = TestDb.NewContext(nameof(Registration_only_accepts_public_clients));
-            var (oauth, _, _) = Services(db);
-
-            var (response, error) = await oauth.RegisterClientAsync(new ClientRegistrationRequest([Redirect], "Confidential", null, "client_secret_basic", null, null, null, null, null), "203.0.113.9");
-
-            await Assert.That(response).IsNull();
-            await Assert.That(error!.Error).IsEqualTo("invalid_client_metadata");
-        }
-
-        [Test]
-        public async Task Registration_is_capped_per_ip()
-        {
-            using var db = TestDb.NewContext(nameof(Registration_is_capped_per_ip));
-            var (oauth, _, _) = Services(db, new McpOAuthOptions { MaxClientRegistrationsPerIpPerDay = 2 });
-            var request = new ClientRegistrationRequest([Redirect], "App", null, null, null, null, null, null, null);
-
-            await Assert.That((await oauth.RegisterClientAsync(request, "198.51.100.1")).Error).IsNull();
-            await Assert.That((await oauth.RegisterClientAsync(request, "198.51.100.1")).Error).IsNull();
-            await Assert.That((await oauth.RegisterClientAsync(request, "198.51.100.1")).Error!.Error).IsEqualTo("temporarily_unavailable");
-            await Assert.That((await oauth.RegisterClientAsync(request, "198.51.100.2")).Error).IsNull();
         }
 
         [Test]
@@ -265,7 +242,12 @@ namespace Schuly.Tests.Mcp
             using var _db = db;
             var (tokens, _) = await oauth.ExchangeCodeAsync(clientId, code, Redirect, Verifier, null, Resource);
 
-            await oauth.RevokeTokenAsync(tokens!.RefreshToken, clientId);
+            // Another client's id, or none, cannot revoke it.
+            await oauth.RevokeTokenAsync(tokens!.RefreshToken, await RegisterAsync(oauth));
+            await oauth.RevokeTokenAsync(tokens.RefreshToken, null);
+            await Assert.That(await oauth.ValidateAccessTokenAsync(tokens.AccessToken, Resource)).IsNotNull();
+
+            await oauth.RevokeTokenAsync(tokens.RefreshToken, clientId);
 
             await Assert.That(await oauth.ValidateAccessTokenAsync(tokens.AccessToken, Resource)).IsNull();
         }
@@ -329,20 +311,6 @@ namespace Schuly.Tests.Mcp
 
             await Assert.That(caller!.Permissions.Level(McpArea.Mail)).IsEqualTo(McpAccessLevel.ReadWrite);
             await Assert.That(caller.Permissions.Level(McpArea.Grades)).IsEqualTo(McpAccessLevel.Off);
-        }
-
-        [Test]
-        public async Task Unused_clients_are_swept_after_a_day()
-        {
-            using var db = TestDb.NewContext(nameof(Unused_clients_are_swept_after_a_day));
-            var (oauth, _, _) = Services(db);
-            await RegisterAsync(oauth);
-            db.McpOAuthClients.Single().CreatedAt = DateTime.UtcNow.AddHours(-25);
-            db.SaveChanges();
-
-            await oauth.SweepAsync();
-
-            await Assert.That(await db.McpOAuthClients.AnyAsync()).IsFalse();
         }
     }
 }
