@@ -61,6 +61,7 @@ namespace Schuly.Tests.ApiKeys
                 o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 o.GlobalLimiter = ApiKeyExtensions.KeyLimiter(keyLimitPerMinute);
             });
+            builder.Services.AddOptions<RateLimiterOptions>().Configure(o => o.AddSchulyPolicies(new RateLimitOptions()));
             configureServices?.Invoke(builder.Services);
 
             var app = builder.Build();

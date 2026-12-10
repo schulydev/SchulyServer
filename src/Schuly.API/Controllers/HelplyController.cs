@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text.Json;
 using Mediator;
 using Microsoft.AspNetCore.Authorization;
@@ -71,6 +72,7 @@ namespace Schuly.API.Controllers
         /// read from the bytes and a file whose bytes disagree with its name or declared type is refused. The file waits until a message carries it (at most 5 per message).
         /// </summary>
         [HttpPost("conversations/{id:guid}/attachments")]
+        [HeavyRequest]
         [RequestSizeLimit(UploadRequestLimit)]
         [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
         [ProducesResponseType(typeof(HelplyAttachmentDto), StatusCodes.Status200OK)]
@@ -94,6 +96,8 @@ namespace Schuly.API.Controllers
 
         /// <summary>Downloads a file of one of the caller's conversations. Always as an attachment, never cached, never sniffed; another user's id is not found.</summary>
         [HttpGet("conversations/{id:guid}/attachments/{attachmentId:guid}")]
+        [EnableRateLimiting(ExpensiveRateLimitPolicies.Download)]
+        [HeavyRequest]
         [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> DownloadAttachment(Guid id, Guid attachmentId, CancellationToken cancellationToken)
@@ -143,15 +147,18 @@ namespace Schuly.API.Controllers
         public async Task<IActionResult> GetConversation(Guid id, CancellationToken cancellationToken) => Respond(await mediator.Send(new GetHelplyConversationQuery(id), cancellationToken));
 
         [HttpPost("conversations/{id:guid}/messages")]
+        [HeavyRequest]
         [Produces("text/event-stream")]
         public Task<IActionResult> SendMessage(Guid id, [FromBody] SendHelplyMessageRequest request, CancellationToken cancellationToken) => StreamAsync(id, HelplyTurnKind.Message, request.Text, null, cancellationToken, request.AttachmentIds);
 
         [HttpPost("conversations/{id:guid}/approvals")]
+        [HeavyRequest]
         [Produces("text/event-stream")]
         public Task<IActionResult> AnswerApprovals(Guid id, [FromBody] AnswerHelplyApprovalsRequest request, CancellationToken cancellationToken) =>
             StreamAsync(id, HelplyTurnKind.Approvals, null, request.Decisions?.Select(d => new HelplyDecision(d.ApprovalId ?? string.Empty, d.Approved)).ToList(), cancellationToken);
 
         [HttpPost("conversations/{id:guid}/retry")]
+        [HeavyRequest]
         [Produces("text/event-stream")]
         public Task<IActionResult> Retry(Guid id, CancellationToken cancellationToken) => StreamAsync(id, HelplyTurnKind.Retry, null, null, cancellationToken);
 

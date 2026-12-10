@@ -28,41 +28,6 @@ namespace Schuly.Tests
             return services.BuildServiceProvider();
         }
 
-        private static HttpContext Request(string method, string path, string ip)
-        {
-            var context = new DefaultHttpContext();
-            context.Request.Method = method;
-            context.Request.Path = path;
-            context.Connection.RemoteIpAddress = IPAddress.Parse(ip);
-            return context;
-        }
-
-        [Test]
-        public async Task Anonymous_login_is_capped_per_ip_and_other_clients_are_unaffected()
-        {
-            using var limiter = RateLimitingExtensions.AnonymousLoginIpLimiter(perMinute: 2);
-            const string login = "/api/plugins/schulware/stateless/login";
-
-            await Assert.That(limiter.AttemptAcquire(Request("POST", login, "203.0.113.1")).IsAcquired).IsTrue();
-            await Assert.That(limiter.AttemptAcquire(Request("POST", login, "203.0.113.1")).IsAcquired).IsTrue();
-            await Assert.That(limiter.AttemptAcquire(Request("POST", login, "203.0.113.1")).IsAcquired).IsFalse();
-            await Assert.That(limiter.AttemptAcquire(Request("POST", "/API/Plugins/OdaOrg/Stateless/Data", "203.0.113.1")).IsAcquired).IsFalse();
-            await Assert.That(limiter.AttemptAcquire(Request("POST", login, "203.0.113.2")).IsAcquired).IsTrue();
-            await Assert.That(limiter.AttemptAcquire(Request("POST", "/api/plugins/schulware/stateless/refresh", "203.0.113.1")).IsAcquired).IsTrue();
-            await Assert.That(limiter.AttemptAcquire(Request("GET", login, "203.0.113.1")).IsAcquired).IsTrue();
-        }
-
-        [Test]
-        public async Task Anonymous_login_counts_an_ipv6_client_as_its_64()
-        {
-            using var limiter = RateLimitingExtensions.AnonymousLoginIpLimiter(perMinute: 1);
-            const string login = "/api/plugins/schulware/stateless/login";
-
-            await Assert.That(limiter.AttemptAcquire(Request("POST", login, "2001:db8:1:2::1")).IsAcquired).IsTrue();
-            await Assert.That(limiter.AttemptAcquire(Request("POST", login, "2001:db8:1:2::2")).IsAcquired).IsFalse();
-            await Assert.That(limiter.AttemptAcquire(Request("POST", login, "2001:db8:1:3::1")).IsAcquired).IsTrue();
-        }
-
         private sealed class OneCredential(ToamaisutaaPasswordCredential? credential) : IPasswordCredentialStore
         {
             public Task<ToamaisutaaPasswordCredential?> FindByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(credential);

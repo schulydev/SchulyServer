@@ -118,7 +118,35 @@ There is no OAuth2 flow.
 
 ### API keys on the REST API
 
-Keys that users create on the MCP page also work as `Authorization: Bearer schuly_pat_...` on the part of `/api` that is open to keys (read access to grades, exams, agenda, absences, documents, subjects and school accounts, and absence writes). Everything else answers 403 to a key. A key is limited to 120 requests per minute, and each call is recorded in the key's activity (method, route and status only). The public API document is at `/openapi/public.json` in every environment, and also in the Scalar UI in development. There is nothing to configure beyond the [MCP server](#mcp-server) settings and SMTP, which sends the owner a mail when a key is created.
+Keys that users create on the MCP page also work as `Authorization: Bearer schuly_pat_...` on the part of `/api` that is open to keys (read access to grades, exams, agenda, absences, documents, subjects and school accounts, and absence writes). Everything else answers 403 to a key. A key is limited to 120 requests per minute and 10,000 per day (see [Rate limits](#rate-limits)), a user can have at most 10 active keys (`Mcp:MaxApiKeysPerUser`), and each call is recorded in the key's activity (method, route and status only). The public API document is at `/openapi/public.json` in every environment, and also in the Scalar UI in development. There is nothing to configure beyond the [MCP server](#mcp-server) settings and SMTP, which sends the owner a mail when a key is created.
+
+## Rate limits
+
+Every limit lives under the `RateLimits` section (environment variables use `__`, for example `RateLimits__SignIn__PerIpPerMinute=20`) and has a default that suits normal use of the app. Every rejection is a `429` with a `Retry-After` header and a JSON `message`. The client address is the one the [forwarded headers](production.md) middleware resolved (`X-Forwarded-For` is never read directly), and an IPv6 client counts as its /64. Loopback is exempt from the per-address ceiling.
+
+| Key | Default | Applies to |
+|---|---|---|
+| `PerUserPerMinute` | 600 | Everything a signed-in user does (sliding window). Without a session the client address is used. API keys are not counted here. |
+| `PerIpPerMinute` | 1200 | Everything from one client address, signed in or not (sliding window), so many accounts or keys behind one address cannot add up past the per-user limit. |
+| `SignIn:PerIpPerMinute` | 10 | Per address, on `/auth/login`, `register`, `password/forgot`, `password/reset`, `email/verify`, `email/verify-code`, `email/resend-code`, `2fa/verify`, `2fa/step-up/verify`, `external/exchange`. |
+| `SignIn:RefreshPerIpPerMinute` | 60 | Per address, on `/auth/refresh`. |
+| `SignIn:PerAccountAttempts` / `PerAccountWindowMinutes` | 5 / 15 | Per target (the normalized sign-in identifier, mail address or two-factor challenge) across all addresses. Sign-in and code routes count failures only; routes that send a mail count every request. The refusal is the same whether or not the account exists. |
+| `Anonymous:CredentialPerIpPerMinute` | 10 | Private-mode proxy routes that carry a school password: a POST under `/api/plugins/{plugin}/stateless/` whose last segment is in `Anonymous:CredentialRouteSuffixes` (default `login`, `data`). Matched by route shape, so a new plugin is covered without a code change as long as it follows that convention. |
+| `Anonymous:DataPerIpPerMinute` | 60 | Every other `/api/plugins/{plugin}/stateless/**` route. |
+| `Anonymous:DownloadPerIpPerMinute` | 30 | Stateless routes with a `download` path segment. |
+| `Anonymous:GeneralPerIpPerMinute` | 120 | Other anonymous routes: `/api/app`, `/api/app/school-systems`, linking callback and icons. |
+| `Anonymous:ConcurrentPerIp` | 6 | Stateless requests one address may have running at once. |
+| `Expensive:ExportPerHour` | 3 | Per user, `GET /api/Auth/me/export`. |
+| `Expensive:SyncPerWindow` / `SyncWindowMinutes` | 6 / 10 | Per user, `GET /api/Auth/sync`. |
+| `Expensive:DownloadsPerMinute` | 60 | Per user, document and Helply attachment downloads. |
+| `Expensive:UploadsPerMinute` | 10 | Per user, document and avatar uploads. |
+| `Expensive:ConcurrentPerUser` | 4 | Requests one user may have running at once on the heavy endpoints: export, sync, document and attachment transfers, Helply turns. |
+| `ApiKeys:PerKeyPerMinute` / `PerKeyPerDay` | 120 / 10000 | Per API key. |
+| `ApiKeys:CreatePerHour` | 10 | Per user, creating API keys. |
+| `MaxRequestBodyBytes` | 1048576 | Largest request body Kestrel accepts. The upload actions (documents, avatars, Helply attachments, plugin uploads) set their own larger limits. |
+| `RequestHeadersTimeoutSeconds` | 15 | How long a client may take to send its request headers. |
+
+Clients behind one shared address (a school network) share the per-address limits, so raise `SignIn:PerIpPerMinute` and `Anonymous:*` if many people there sign in at the same time. The server does not cap concurrent calls per upstream school host; that would need the plugins to report the target host.
 
 ## Document storage (S3)
 

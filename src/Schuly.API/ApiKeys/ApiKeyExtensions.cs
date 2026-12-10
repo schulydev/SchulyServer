@@ -48,5 +48,12 @@ namespace Schuly.API.ApiKeys
                 context.User.FindFirst(ApiKeyAuthenticationHandler.KeyIdClaim)?.Value is { Length: > 0 } keyId
                     ? RateLimitPartition.GetSlidingWindowLimiter("apikey:" + keyId, _ => new SlidingWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6 })
                     : RateLimitPartition.GetNoLimiter("none"));
+
+        /// <summary>A daily quota per key on top of the per-minute limit, so a key that stays under 120 a minute still cannot read everything around the clock.</summary>
+        public static PartitionedRateLimiter<HttpContext> KeyDailyLimiter(int perDay = 10_000) =>
+            PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                context.User.FindFirst(ApiKeyAuthenticationHandler.KeyIdClaim)?.Value is { Length: > 0 } keyId
+                    ? RateLimitPartition.GetFixedWindowLimiter("apikey-day:" + keyId, _ => new FixedWindowRateLimiterOptions { PermitLimit = perDay, Window = TimeSpan.FromDays(1) })
+                    : RateLimitPartition.GetNoLimiter("none"));
     }
 }
