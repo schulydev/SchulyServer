@@ -43,7 +43,7 @@ namespace Schuly.Tests
                 await app.DisposeAsync();
             }
 
-            public Task<HttpResponseMessage> Send(HttpMethod method, string path, string? ip = "203.0.113.1", string? user = null, string? key = null, object? body = null, bool ok = false)
+            public Task<HttpResponseMessage> Send(HttpMethod method, string path, string? ip = "203.0.113.1", string? user = null, string? key = null, object? body = null, bool ok = false, bool challenge = false)
             {
                 
                 var request = new HttpRequestMessage(method, path);
@@ -51,6 +51,8 @@ namespace Schuly.Tests
                     request.Headers.Add("X-Test-IP", ip);
                 if (ok)
                     request.Headers.Add("X-Test-Ok", "1");
+                if (challenge)
+                    request.Headers.Add("X-Test-Challenge", "1");
                 if (user is not null)
                     request.Headers.Add("X-Test-User", user);
                 if (key is not null)
@@ -111,6 +113,8 @@ namespace Schuly.Tests
                 try
                 {
                     var body = await c.Request.ReadFromJsonAsync<Dictionary<string, string>>();
+                    if (c.Request.Headers.ContainsKey("X-Test-Challenge"))
+                        return Results.Json(new { two_factor_required = true, challenge = "c1", expires_in = 300 });
                     return body?["password"] == "ok" || c.Request.Headers.ContainsKey("X-Test-Ok") ? Results.Ok() : Results.Unauthorized();
                 }
                 catch (Exception)
@@ -890,7 +894,7 @@ namespace Schuly.Tests
         }
 
         [Test]
-        public async Task Known_good_keeps_the_most_recent_addresses_per_target()
+        public async Task Known_good_full_list_keeps_existing_entries_and_refreshes_a_repeat()
         {
             var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
             var tracker = new AccountAttemptTracker(time, maxKnownPerTarget: 3);
@@ -898,13 +902,52 @@ namespace Schuly.Tests
             foreach (var ip in new[] { "a", "b", "c" })
                 tracker.MarkKnown("t", ip, ttl);
 
-            tracker.MarkKnown("t", "a", ttl);
             tracker.MarkKnown("t", "d", ttl);
+            await Assert.That(tracker.IsKnown("t", "d")).IsFalse();
+            foreach (var ip in new[] { "a", "b", "c" })
+                await Assert.That(tracker.IsKnown("t", ip)).IsTrue();
 
-            await Assert.That(tracker.IsKnown("t", "b")).IsFalse();
+            // A repeat success refreshes its own expiry.
+            time.Advance(TimeSpan.FromDays(20));
+            tracker.MarkKnown("t", "a", ttl);
+            time.Advance(TimeSpan.FromDays(15));
             await Assert.That(tracker.IsKnown("t", "a")).IsTrue();
-            await Assert.That(tracker.IsKnown("t", "c")).IsTrue();
-            await Assert.That(tracker.IsKnown("t", "d")).IsTrue();
+            await Assert.That(tracker.IsKnown("t", "b")).IsFalse();
+        }
+
+        [Test]
+        public async Task Known_good_expired_entries_free_a_slot()
+        {
+            var time = new MutableTimeProvider(DateTimeOffset.UtcNow);
+            var tracker = new AccountAttemptTracker(time, maxKnownPerTarget: 2);
+            tracker.MarkKnown("t", "old", TimeSpan.FromDays(1));
+            tracker.MarkKnown("t", "keep", TimeSpan.FromDays(30));
+            tracker.MarkKnown("t", "new", TimeSpan.FromDays(30));
+            await Assert.That(tracker.IsKnown("t", "new")).IsFalse();
+
+            time.Advance(TimeSpan.FromDays(2));
+            tracker.MarkKnown("t", "new", TimeSpan.FromDays(30));
+
+            await Assert.That(tracker.IsKnown("t", "old")).IsFalse();
+            await Assert.That(tracker.IsKnown("t", "keep")).IsTrue();
+            await Assert.That(tracker.IsKnown("t", "new")).IsTrue();
+        }
+
+        [Test]
+        public async Task A_two_factor_challenge_does_not_mark_known()
+        {
+            await using var host = await StartAsync();
+            var tracker = host.Services.GetRequiredService<AccountAttemptTracker>();
+            var target = $"/auth/login:{AccountAttemptMiddleware.Hash("victim@example.com")}";
+            var client = RateLimitingExtensions.ClientKey(IPAddress.Parse("192.0.2.10"));
+
+            var challenge = await host.Send(HttpMethod.Post, "/auth/login", "192.0.2.10", body: new { identifier = "victim@example.com", password = "ok" }, challenge: true);
+            await Assert.That((int)challenge.StatusCode).IsEqualTo(200);
+            await Assert.That(await challenge.Content.ReadAsStringAsync()).Contains("two_factor_required");
+            await Assert.That(tracker.IsKnown(target, client)).IsFalse();
+
+            await host.Login("victim@example.com", "ok", ip: "192.0.2.10");
+            await Assert.That(tracker.IsKnown(target, client)).IsTrue();
         }
 
         [Test]
