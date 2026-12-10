@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Schuly.Infrastructure.Mcp;
 using static Schuly.Tests.Mcp.McpTestSupport;
@@ -304,7 +305,10 @@ namespace Schuly.Tests.Mcp
             var known = handler.AddClient("Known", ["https://c.example/cb"], clientId: "https://noisy.example/known.json");
             await fetcher.ResolveAsync(known);
             for (var i = 0; i < 3; i++)
-                await fetcher.ResolveAsync($"https://noisy.example/missing/{i}");
+            {
+                handler.Serve($"https://noisy.example/down/{i}", "", status: HttpStatusCode.ServiceUnavailable);
+                await fetcher.ResolveAsync($"https://noisy.example/down/{i}");
+            }
             var fresh = handler.AddClient("New", ["https://c.example/cb"], clientId: "https://noisy.example/new.json");
 
             await Assert.That((await fetcher.ResolveAsync(fresh)).Error!.Error).IsEqualTo("temporarily_unavailable");
@@ -342,25 +346,117 @@ namespace Schuly.Tests.Mcp
         }
 
         [Test]
-        public async Task The_stored_snapshot_stands_in_when_nothing_else_has_the_client_and_the_host_is_down()
+        public async Task Failures_anyone_can_cause_on_any_path_do_not_count_toward_the_host_budget()
         {
-            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext(nameof(The_stored_snapshot_stands_in_when_nothing_else_has_the_client_and_the_host_is_down));
+            var (fetcher, handler, _) = Create(new McpOAuthOptions { MaxMetadataFetchesPerIpPerMinute = 1000, MaxMetadataFailuresPerHostPerMinute = 3 });
+            var pad = new string('a', 70 * 1024);
+            for (var i = 0; i < 4; i++)
+            {
+                handler.Serve($"https://popular.example/a/{i}", "", status: HttpStatusCode.NotFound);
+                handler.Serve($"https://popular.example/b/{i}", "{not json");
+                handler.Serve($"https://popular.example/c/{i}", "{}", contentType: "text/html");
+                handler.Serve($"https://popular.example/d/{i}", $$"""{"pad":"{{pad}}"}""");
+                foreach (var kind in "abcd")
+                    await fetcher.ResolveAsync($"https://popular.example/{kind}/{i}");
+            }
+            var real = handler.AddClient("Real", ["https://c.example/cb"], clientId: "https://popular.example/real.json");
+
+            await Assert.That((await fetcher.ResolveAsync(real)).Metadata).IsNotNull();
+        }
+
+        [Test]
+        public async Task A_stored_snapshot_exempts_a_client_from_the_host_failure_budget()
+        {
+            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext(nameof(A_stored_snapshot_exempts_a_client_from_the_host_failure_budget));
+            var (seed, _, time) = Services(db);
+            var (user, _) = NewUser(db);
+            var known = HandlerOf(seed).AddClient("Known", [Redirect], clientId: "https://noisy.example/known.json");
+            await seed.ApproveAsync(user.Id, Request(known, Pkce.ChallengeFor(Verifier)), Resource, Schuly.Domain.Mcp.McpPermissionSet.ReadOnly());
+
+            var web = new CimdHandler();
+            web.AddClient("Known", [Redirect], clientId: known);
+            web.AddClient("Stranger", [Redirect], clientId: "https://noisy.example/stranger.json");
+            web.Serve("https://noisy.example/down", "", status: HttpStatusCode.BadGateway);
+            var options = Options.Create(new McpOAuthOptions { MaxMetadataFailuresPerHostPerMinute = 1 });
+            var oauth = new McpOAuthService(db, options, time, new McpClientMetadataFetcher(options, time, null, web));
+            await oauth.CheckAuthorizationRequestAsync(Request("https://noisy.example/down", Pkce.ChallengeFor(Verifier)), Resource);
+
+            var stranger = await oauth.CheckAuthorizationRequestAsync(Request("https://noisy.example/stranger.json", Pkce.ChallengeFor(Verifier)), Resource);
+            var approved = await oauth.CheckAuthorizationRequestAsync(Request(known, Pkce.ChallengeFor(Verifier)), Resource);
+
+            await Assert.That(stranger.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
+            await Assert.That(approved.Status).IsEqualTo(AuthorizationRequestStatus.Valid);
+        }
+
+        private static async Task<(McpOAuthService Restarted, MutableTimeProvider Time, string ClientId, Schuly.Domain.Mcp.McpOAuthClient Snapshot, Guid UserId)> ApprovedThenRestartedAsync(Schuly.Infrastructure.SchulyDbContext db, HttpStatusCode? hostAnswer, McpOAuthOptions? options = null)
+        {
             var (oauth, _, time) = Services(db);
             var (user, _) = NewUser(db);
             var clientId = HandlerOf(oauth).AddClient("Claude", [Redirect]);
             await oauth.ApproveAsync(user.Id, Request(clientId, Pkce.ChallengeFor(Verifier)), Resource, Schuly.Domain.Mcp.McpPermissionSet.ReadOnly());
+            var snapshot = db.McpOAuthClients.AsNoTracking().Single();
 
-            // A restarted server: new empty cache, and the client's host answers 503.
-            var down = new CimdHandler();
-            down.Serve(clientId, "", status: HttpStatusCode.ServiceUnavailable);
-            var options = Options.Create(new McpOAuthOptions());
-            var restarted = new McpOAuthService(db, options, time, new McpClientMetadataFetcher(options, time, null, down));
+            var web = new CimdHandler();
+            if (hostAnswer is { } status)
+                web.Serve(clientId, "", status: status);
+            var opts = Options.Create(options ?? new McpOAuthOptions());
+            return (new McpOAuthService(db, opts, time, new McpClientMetadataFetcher(opts, time, null, web)), time, clientId, snapshot, user.Id);
+        }
+
+        [Test]
+        [Arguments(HttpStatusCode.ServiceUnavailable, true)]
+        [Arguments(HttpStatusCode.BadGateway, true)]
+        [Arguments(HttpStatusCode.TooManyRequests, true)]
+        [Arguments(HttpStatusCode.NotFound, false)]
+        public async Task The_snapshot_stands_in_only_when_the_clients_own_host_failed(HttpStatusCode answer, bool expectedValid)
+        {
+            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext("snapshot-upstream-" + answer);
+            var (restarted, _, clientId, _, _) = await ApprovedThenRestartedAsync(db, answer);
+
             var check = await restarted.CheckAuthorizationRequestAsync(Request(clientId, Pkce.ChallengeFor(Verifier)), Resource);
-            var unknown = await restarted.CheckAuthorizationRequestAsync(Request("https://never-approved.example/c.json", Pkce.ChallengeFor(Verifier)), Resource);
 
-            await Assert.That(check.Status).IsEqualTo(AuthorizationRequestStatus.Valid);
-            await Assert.That(check.ClientName).IsEqualTo("Claude");
-            await Assert.That(unknown.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
+            await Assert.That(check.Status == AuthorizationRequestStatus.Valid).IsEqualTo(expectedValid);
+        }
+
+        [Test]
+        public async Task Our_own_rate_limiter_never_triggers_the_snapshot_fallback()
+        {
+            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext(nameof(Our_own_rate_limiter_never_triggers_the_snapshot_fallback));
+            var (restarted, _, clientId, _, _) = await ApprovedThenRestartedAsync(db, HttpStatusCode.ServiceUnavailable, new McpOAuthOptions { MaxMetadataFetchesPerIpPerMinute = 0 });
+
+            var check = await restarted.CheckAuthorizationRequestAsync(Request(clientId, Pkce.ChallengeFor(Verifier)), Resource);
+
+            await Assert.That(check.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
+            await Assert.That(check.Error).IsEqualTo("temporarily_unavailable");
+        }
+
+        [Test]
+        public async Task The_snapshot_stops_standing_in_a_day_after_it_expired()
+        {
+            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext(nameof(The_snapshot_stops_standing_in_a_day_after_it_expired));
+            var (restarted, time, clientId, snapshot, _) = await ApprovedThenRestartedAsync(db, HttpStatusCode.ServiceUnavailable);
+
+            time.Advance(snapshot.MetadataExpiresAt!.Value - time.Now.UtcDateTime + McpClientMetadataFetcher.StaleRetention - TimeSpan.FromMinutes(5));
+            var recent = await restarted.CheckAuthorizationRequestAsync(Request(clientId, Pkce.ChallengeFor(Verifier)), Resource);
+            time.Advance(TimeSpan.FromMinutes(10));
+            var old = await restarted.CheckAuthorizationRequestAsync(Request(clientId, Pkce.ChallengeFor(Verifier)), Resource);
+
+            await Assert.That(recent.Status).IsEqualTo(AuthorizationRequestStatus.Valid);
+            await Assert.That(old.Status).IsEqualTo(AuthorizationRequestStatus.Fatal);
+        }
+
+        [Test]
+        public async Task Snapshot_derived_metadata_is_never_written_back()
+        {
+            using var db = Schuly.Tests.TestHelpers.TestDb.NewContext(nameof(Snapshot_derived_metadata_is_never_written_back));
+            var (restarted, _, clientId, before, userId) = await ApprovedThenRestartedAsync(db, HttpStatusCode.ServiceUnavailable);
+
+            await restarted.ApproveAsync(userId, Request(clientId, Pkce.ChallengeFor(Verifier)), Resource, Schuly.Domain.Mcp.McpPermissionSet.ReadOnly());
+            var after = db.McpOAuthClients.AsNoTracking().Single();
+
+            await Assert.That(after.MetadataFetchedAt).IsEqualTo(before.MetadataFetchedAt);
+            await Assert.That(after.MetadataExpiresAt).IsEqualTo(before.MetadataExpiresAt);
+            await Assert.That(after.ClientName).IsEqualTo(before.ClientName);
         }
 
         [Test]

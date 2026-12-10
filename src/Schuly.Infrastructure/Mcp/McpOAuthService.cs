@@ -23,7 +23,7 @@ namespace Schuly.Infrastructure.Mcp
             if (string.IsNullOrEmpty(request.ClientId))
                 return AuthorizationRequestCheck.Fatal("invalid_request", "client_id is missing.");
 
-            var (client, error) = await ResolveClientAsync(request.ClientId, ct);
+            var (client, error, _) = await ResolveClientAsync(request.ClientId, ct);
             if (client is null)
                 return AuthorizationRequestCheck.Fatal(error!.Error, error.Description);
             if (!RedirectUris.Matches(client.RedirectUris, request.RedirectUri))
@@ -75,9 +75,12 @@ namespace Schuly.Infrastructure.Mcp
         /// <summary>Keeps the stored snapshot of a client's metadata document current. Only an approving user's request writes it, never an anonymous one.</summary>
         private async Task<McpOAuthClient> UpsertClientAsync(string? clientId, CancellationToken ct)
         {
-            var (metadata, error) = await ResolveClientAsync(clientId, ct);
+            var (metadata, error, fromSnapshot) = await ResolveClientAsync(clientId, ct);
             if (metadata is null)
                 throw new InvalidOperationException(error!.Description);
+            // The client's host is down and the snapshot stood in for it: use the stored row as it is. Only a freshly fetched document may change the snapshot.
+            if (fromSnapshot)
+                return await db.McpOAuthClients.SingleAsync(c => c.ClientId == metadata.ClientId, ct);
 
             for (var attempt = 0; ; attempt++)
             {
@@ -106,23 +109,37 @@ namespace Schuly.Infrastructure.Mcp
             }
         }
 
-        /// <summary>The client's metadata, from its document. When the document cannot be reached right now (and the fetcher has no copy either, after a restart), the snapshot stored when a user last approved the app stands in.</summary>
-        private async Task<(McpClientMetadata? Metadata, OAuthError? Error)> ResolveClientAsync(string? clientId, CancellationToken ct)
+        /// <summary>
+        /// The client's metadata, from its document. Only when the client's own host failed (5xx, 429, network, timeout) and nothing else has a copy, the snapshot stored
+        /// when a user last approved the app stands in, and only while it is no more than <see cref="McpClientMetadataFetcher.StaleRetention"/> past its expiry. Never
+        /// for our own rate limiter or failure budget saying no: anyone can trigger those. <c>FromSnapshot</c> results are never written back.
+        /// </summary>
+        private async Task<(McpClientMetadata? Metadata, OAuthError? Error, bool FromSnapshot)> ResolveClientAsync(string? clientId, CancellationToken ct)
         {
-            var (metadata, error) = await clients.ResolveAsync(clientId, ct);
-            if (metadata is not null || error?.Error != "temporarily_unavailable" || string.IsNullOrEmpty(clientId))
-                return (metadata, error);
+            var (metadata, error) = await clients.ResolveAsync(clientId, token => HasUsableSnapshotAsync(clientId, token), ct);
+            if (metadata is not null || error is not FetchError { Upstream: true } || string.IsNullOrEmpty(clientId))
+                return (metadata, error, false);
 
+            var snapshot = await UsableSnapshotAsync(clientId, ct);
+            if (snapshot is null)
+                return (null, error, false);
+            return (new McpClientMetadata(snapshot.ClientId, snapshot.ClientName, snapshot.RedirectUris, snapshot.ClientUri, snapshot.LogoUri, snapshot.MetadataFetchedAt!.Value, snapshot.MetadataExpiresAt!.Value), null, true);
+        }
+
+        private async Task<bool> HasUsableSnapshotAsync(string? clientId, CancellationToken ct) => await UsableSnapshotAsync(clientId, ct) is not null;
+
+        private async Task<McpOAuthClient?> UsableSnapshotAsync(string? clientId, CancellationToken ct)
+        {
+            if (string.IsNullOrEmpty(clientId))
+                return null;
             var snapshot = await db.McpOAuthClients.AsNoTracking().SingleOrDefaultAsync(c => c.ClientId == clientId, ct);
-            if (snapshot?.MetadataFetchedAt is not { } fetchedAt)
-                return (null, error);
-            return (new McpClientMetadata(snapshot.ClientId, snapshot.ClientName, snapshot.RedirectUris, snapshot.ClientUri, snapshot.LogoUri, fetchedAt, snapshot.MetadataExpiresAt ?? fetchedAt), null);
+            return snapshot is { MetadataFetchedAt: not null, MetadataExpiresAt: { } expires } && expires + McpClientMetadataFetcher.StaleRetention > Now ? snapshot : null;
         }
 
         /// <summary>The client's logo as a data URI fetched by the server, so the consent page never makes the browser contact the client's host.</summary>
         public async Task<string?> GetLogoDataUriAsync(string? clientId, CancellationToken ct = default)
         {
-            var (metadata, _) = await ResolveClientAsync(clientId, ct);
+            var (metadata, _, _) = await ResolveClientAsync(clientId, ct);
             return metadata is null ? null : await clients.GetLogoDataUriAsync(metadata, ct);
         }
 

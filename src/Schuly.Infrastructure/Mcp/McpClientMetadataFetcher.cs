@@ -29,7 +29,8 @@ namespace Schuly.Infrastructure.Mcp
         public static readonly TimeSpan DefaultCacheTime = TimeSpan.FromHours(1);
 
         private const int MaxCacheEntries = 2000;
-        private static readonly TimeSpan StaleRetention = TimeSpan.FromDays(7);
+        /// <summary>How long past its expiry a copy may still be served when a refresh is not possible.</summary>
+        public static readonly TimeSpan StaleRetention = TimeSpan.FromHours(24);
         private static readonly string[] DisallowedHostSuffixes = [".local", ".localhost", ".internal", ".localdomain", ".lan", ".home.arpa", ".corp", ".intranet"];
         private static readonly string[] CredentialQueryNames = ["secret", "token", "password", "passwd", "key", "code", "sig", "signature", "auth", "credential", "session"];
 
@@ -115,7 +116,8 @@ namespace Schuly.Infrastructure.Mcp
             return !IPAddress.TryParse(host, out _);
         }
 
-        public async Task<(McpClientMetadata? Metadata, OAuthError? Error)> ResolveAsync(string? clientId, CancellationToken ct = default)
+        /// <param name="hasStoredSnapshot">Asked only when the host's failure budget would otherwise refuse the fetch: a client a user already approved is exempt from it.</param>
+        public async Task<(McpClientMetadata? Metadata, OAuthError? Error)> ResolveAsync(string? clientId, Func<CancellationToken, Task<bool>>? hasStoredSnapshot = null, CancellationToken ct = default)
         {
             var uri = ParseClientId(clientId);
             if (uri is null)
@@ -125,10 +127,10 @@ namespace Schuly.Infrastructure.Mcp
             if (cached is not null && cached.Metadata.ExpiresAt > Now)
                 return (cached.Metadata, null);
             // An expired copy is still the last good answer: it is served when the document cannot be refreshed right now.
-            var stale = cached?.Metadata;
+            var stale = cached is not null && cached.Metadata.ExpiresAt + StaleRetention > Now ? cached.Metadata : null;
 
-            if (!AllowFetch(clientId!, uri.Host, stale is not null))
-                return stale is not null ? (stale, null) : (null, new OAuthError("temporarily_unavailable", "Too many client lookups. Try again in a minute."));
+            if (!await AllowFetchAsync(clientId!, uri.Host, stale is not null, hasStoredSnapshot, ct))
+                return stale is not null ? (stale, null) : (null, new FetchError("temporarily_unavailable", "Too many client lookups. Try again in a minute.", Upstream: false));
 
             try
             {
@@ -142,17 +144,19 @@ namespace Schuly.Infrastructure.Mcp
             }
             catch (ClientMetadataException ex)
             {
-                _hostFailures.TryAcquire(uri.Host.ToLowerInvariant(), int.MaxValue, Now);
-                // A server that answers 5xx or 429 is having a bad moment; one that answers with a bad document or 404 is saying no.
+                // A server that answers 5xx or 429 is having a bad moment; one that answers with a bad document or 404 is saying no. Only the first
+                // counts against the host: anyone can make a 404 or a bad document appear on any path of any host.
+                if (ex.Transient)
+                    _hostFailures.TryAcquire(uri.Host.ToLowerInvariant(), int.MaxValue, Now);
                 if (ex.Transient && stale is not null)
                     return (stale, null);
                 return (null, ex.Transient ? Unavailable() : Invalid(ex.Message));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or System.Net.Sockets.SocketException && !ct.IsCancellationRequested)
             {
-                _hostFailures.TryAcquire(uri.Host.ToLowerInvariant(), int.MaxValue, Now);
                 if (ex is HttpRequestException { InnerException: SsrfBlockedException } || ex is SsrfBlockedException)
                     return (null, Invalid("The client metadata URL points to a non-public address."));
+                _hostFailures.TryAcquire(uri.Host.ToLowerInvariant(), int.MaxValue, Now);
                 return stale is not null ? (stale, null) : (null, Unavailable());
             }
         }
@@ -166,7 +170,7 @@ namespace Schuly.Infrastructure.Mcp
                 return entry.LogoDataUri;
 
             string? dataUri = null;
-            if (Uri.TryCreate(metadata.LogoUri, UriKind.Absolute, out var logo) && IsPlausiblePublicUrl(logo) && AllowFetch(metadata.LogoUri, logo.Host, false))
+            if (Uri.TryCreate(metadata.LogoUri, UriKind.Absolute, out var logo) && IsPlausiblePublicUrl(logo) && await AllowFetchAsync(metadata.LogoUri, logo.Host, false, null, ct))
             {
                 try
                 {
@@ -176,7 +180,8 @@ namespace Schuly.Infrastructure.Mcp
                 }
                 catch (Exception ex) when (ex is ClientMetadataException or HttpRequestException or TaskCanceledException or IOException)
                 {
-                    _hostFailures.TryAcquire(logo.Host.ToLowerInvariant(), int.MaxValue, Now);
+                    if (ex is not ClientMetadataException { Transient: false } && ex is not HttpRequestException { InnerException: SsrfBlockedException })
+                        _hostFailures.TryAcquire(logo.Host.ToLowerInvariant(), int.MaxValue, Now);
                     // A missing logo is never fatal: the consent screen simply shows none.
                 }
             }
@@ -201,14 +206,18 @@ namespace Schuly.Infrastructure.Mcp
 
         /// <summary>
         /// Cache misses are limited per caller address and per client_id URL, never per host: a flood of made-up paths on a popular host must not lock out the
-        /// real clients there. A host only gets a budget for fetches that failed, and a client that already has a good copy is exempt from it.
+        /// real clients there. A host only gets a budget for fetches that failed upstream (5xx, 429, network, timeout), and a client that already has a good copy or a stored snapshot is exempt from it.
         /// </summary>
-        private bool AllowFetch(string key, string host, bool hasGoodCopy)
+        private async Task<bool> AllowFetchAsync(string key, string host, bool hasGoodCopy, Func<CancellationToken, Task<bool>>? hasStoredSnapshot, CancellationToken ct)
         {
             var ip = _accessor?.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var options = _options.Value;
             var allowed = _perIp.TryAcquire(ip, options.MaxMetadataFetchesPerIpPerMinute, Now) & _perClient.TryAcquire(key, options.MaxMetadataFetchesPerClientPerMinute, Now);
-            return allowed && (hasGoodCopy || !_hostFailures.IsOver(host.ToLowerInvariant(), options.MaxMetadataFailuresPerHostPerMinute, Now));
+            if (!allowed)
+                return false;
+            if (hasGoodCopy || !_hostFailures.IsOver(host.ToLowerInvariant(), options.MaxMetadataFailuresPerHostPerMinute, Now))
+                return true;
+            return hasStoredSnapshot is not null && await hasStoredSnapshot(ct);
         }
 
         private async Task<Fetched> GetAsync(Uri uri, string accept, int maxBytes, CancellationToken ct)
@@ -320,7 +329,7 @@ namespace Schuly.Infrastructure.Mcp
 
         private static OAuthError Invalid(string description) => new("invalid_client", description);
 
-        private static OAuthError Unavailable() => new("temporarily_unavailable", "The client metadata document could not be fetched right now. Try again in a minute.");
+        private static OAuthError Unavailable() => new FetchError("temporarily_unavailable", "The client metadata document could not be fetched right now. Try again in a minute.", Upstream: true);
 
         private static string? SniffImage(byte[] b)
         {

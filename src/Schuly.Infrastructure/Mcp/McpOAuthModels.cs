@@ -53,6 +53,9 @@ namespace Schuly.Infrastructure.Mcp
 
     public record OAuthError(string Error, string Description);
 
+    /// <summary>A failed client metadata lookup. <see cref="Upstream"/> is true only when the client's own host was at fault (5xx, 429, network, timeout), never when our rate limiter or failure budget said no.</summary>
+    public record FetchError(string Error, string Description, bool Upstream) : OAuthError(Error, Description);
+
     /// <summary>Who a valid MCP credential belongs to and what it may do.</summary>
     public record McpCaller(Guid ApplicationUserId, string ExternalId, McpPermissionSet Permissions, string Kind, Guid? GrantId, Guid? ApiKeyId);
 
