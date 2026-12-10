@@ -3,7 +3,7 @@ using Schuly.Domain.Mcp;
 namespace Schuly.Application.Dtos
 {
     /// <summary>What the consent screen shows about an app asking for access.</summary>
-    public record McpAuthorizationRequestDto(bool Valid, string? Error, string? ErrorDescription, string? ClientName, string? ClientUri, string? RedirectHost, McpPermissionSet Requested, string? RedirectUrl);
+    public record McpAuthorizationRequestDto(bool Valid, string? Error, string? ErrorDescription, string? ClientName, string? ClientUri, string? ClientUriHost, string? RedirectHost, IReadOnlyList<string> RedirectHosts, string? ClientIdHost, string? LogoDataUri, McpPermissionSet Requested, string? RedirectUrl);
 
     /// <summary>Where the browser goes after the user approved or denied: back to the app, with a code or an error.</summary>
     public record McpAuthorizationDecisionDto(string RedirectUrl);

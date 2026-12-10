@@ -1255,7 +1255,9 @@
       "codex1": "Exequescha quests cumonds u agiuntescha il server en ~/.codex/config.toml.",
       "codex2": "Termina l'annunzia en tes navigatur, cura che codex mcp login l'avra.",
       "envRead": "Legia la clav d'ina variabla d'ambient.",
-      "keyDescription": "Clav API MCP da Schuly"
+      "keyDescription": "Clav API MCP da Schuly",
+      "cimdHint": "L'annunzia en il navigatur dovra ina app che sustegna documents da metadatas da l'ID dal client. Sch'ella na reussescha betg, utilisescha empè ina clav API.",
+      "cimdHintNoKey": "L'annunzia dovra ina app che sustegna documents da metadatas da l'ID dal client. Sch'ella na reussescha betg, na po ChatGPT anc betg sa colliar, perquai ch'el n'accepta nagina clav API."
     },
     "connections": {
       "title": "Apps colliadas",
@@ -1318,7 +1320,9 @@
       "checking": "La dumonda vegn controllada …",
       "title": "{{name}} vul acceder a tes conto Schuly",
       "return": "Suenter tia decisiun turnas ti a",
-      "website": "Pagina d'internet da l'app: {{uri}}",
+      "identified": "Questa app vegn identifitgada da {{host}}.",
+      "website": "Pagina d'internet da l'app: {{host}}",
+      "nameUnverified": "Il num deriva da l'app sezza e n'è betg verifitgà. Be l'adressa survart l'identifitgescha.",
       "trust": "Permetta mo apps da fidanza. Ellas vesan las datas che ti permettas sutvart.",
       "allow": "Permetter",
       "later": "Ti pos midar u revocar quai pli tard sin la pagina MCP.",

@@ -34,10 +34,12 @@ namespace Schuly.Tests.Mcp
 
         public HttpClient Http { get; }
         public IServiceProvider Services => _app.Services;
+        public CimdHandler Cimd { get; }
 
-        private McpHttpHost(WebApplication app)
+        private McpHttpHost(WebApplication app, CimdHandler cimd)
         {
             _app = app;
+            Cimd = cimd;
             Http = app.GetTestClient();
         }
 
@@ -58,6 +60,8 @@ namespace Schuly.Tests.Mcp
             });
             builder.Services.AddAuthorization(o => o.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
             builder.Services.AddSchulyMcp(builder.Configuration);
+            var cimd = new CimdHandler();
+            builder.Services.AddSingleton(sp => new McpClientMetadataFetcher(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<McpOAuthOptions>>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IHttpContextAccessor>(), cimd));
             configureServices?.Invoke(builder.Services);
 
             var app = builder.Build();
@@ -74,7 +78,7 @@ namespace Schuly.Tests.Mcp
                 Schuly.API.Mcp.InProcessPluginApi.Build(app);
             }
             await app.StartAsync();
-            return new McpHttpHost(app);
+            return new McpHttpHost(app, cimd);
         }
 
         public T Scoped<T>(Func<IServiceProvider, T> use)

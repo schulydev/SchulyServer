@@ -42,14 +42,23 @@ import { McpPermissionEditor } from '../shared/mcp-permission-editor';
         } @else if (request(); as req) {
           @if (req.valid) {
             <div hlmCardHeader>
+              @if (req.logoDataUri) {
+                <img [src]="req.logoDataUri" alt="" class="size-12 rounded-md object-contain" width="48" height="48" />
+              }
               <h1 hlmCardTitle class="text-xl">{{ 'mcp.authorize.title' | translate: { name: req.clientName } }}</h1>
+              <ul class="text-foreground text-sm font-medium">
+                @if (req.clientIdHost) {
+                  <li class="break-all">{{ 'mcp.authorize.identified' | translate: { host: req.clientIdHost } }}</li>
+                }
+                @if (req.clientUriHost) {
+                  <li class="break-all">{{ 'mcp.authorize.website' | translate: { host: req.clientUriHost } }}</li>
+                }
+              </ul>
               <p hlmCardDescription>
                 {{ 'mcp.authorize.return' | translate }}
-                <strong class="text-foreground font-mono">{{ req.redirectHost }}</strong>.
-                @if (req.clientUri) {
-                  <span class="block break-all">{{ 'mcp.authorize.website' | translate: { uri: req.clientUri } }}</span>
-                }
+                <strong class="text-foreground font-mono">{{ redirectHosts(req) }}</strong>.
               </p>
+              <p class="text-muted-foreground text-xs">{{ 'mcp.authorize.nameUnverified' | translate }}</p>
             </div>
             <div hlmCardContent class="flex flex-col gap-4">
               <div hlmAlert>
@@ -123,6 +132,10 @@ export class ConnectAuthorize implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly request = signal<McpAuthorizationRequestResult | null>(null);
   protected readonly permissions = signal<McpPermissionSet>(schoolDataPreset());
+
+  protected redirectHosts(req: McpAuthorizationRequestResult): string {
+    return (req.redirectHosts?.length ? req.redirectHosts : [req.redirectHost ?? '']).join(', ');
+  }
 
   async ngOnInit(): Promise<void> {
     const query = this.route.snapshot.queryParamMap;

@@ -1255,7 +1255,9 @@
       "codex1": "Run these commands, or add the server to ~/.codex/config.toml.",
       "codex2": "Finish the sign-in in your browser when codex mcp login opens it.",
       "envRead": "Read the key from an environment variable.",
-      "keyDescription": "Schuly MCP API key"
+      "keyDescription": "Schuly MCP API key",
+      "cimdHint": "Signing in with the browser needs an app that supports client ID metadata documents. If the sign-in fails, use an API key instead.",
+      "cimdHintNoKey": "Signing in needs an app that supports client ID metadata documents. If it fails, ChatGPT can't connect yet, because it doesn't accept API keys."
     },
     "connections": {
       "title": "Connected apps",
@@ -1318,7 +1320,9 @@
       "checking": "Checking the request...",
       "title": "{{name}} wants to access your Schuly account",
       "return": "After you decide you return to",
-      "website": "App website: {{uri}}",
+      "identified": "This app is identified by {{host}}.",
+      "website": "App website: {{host}}",
+      "nameUnverified": "The name comes from the app itself and isn't verified. Only the address above identifies it.",
       "trust": "Only approve apps you trust. They can see the data you allow below.",
       "allow": "Allow",
       "later": "You can change or revoke this later on the MCP page.",

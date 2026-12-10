@@ -279,6 +279,8 @@ The server exposes MCP at `/mcp`, so users can connect AI apps.
 
 API keys also work on the REST API: see [API keys on the REST API](#api-keys-on-the-rest-api). You normally set only these two. Token lifetimes and limits also live under `Mcp:` and have working defaults (`McpOAuthOptions`).
 
+Apps identify themselves with a client ID metadata document: the `client_id` is an https URL, and Schuly fetches the document served there when a user starts connecting (there is no `/oauth/register`). Schuly needs outbound https to those hosts and refuses private, loopback and link-local addresses. A lookup that misses the cache is limited per caller address and per client_id URL (`Mcp:MaxMetadataFetchesPerIpPerMinute`, `Mcp:MaxMetadataFetchesPerClientPerMinute`). Apps that don't support client ID metadata documents can't use the browser sign-in; give them an API key. Apps connected through the older dynamic registration were removed when this changed, and users connect them again.
+
 New connections, new API keys and Helply start with school data only, read-only, with Microsoft off and no linked account allowed. A new connection or API key needs a separate tick in the web app, and the API refuses one without it. An API key without an expiry date expires after 90 days (`Mcp:DefaultApiKeyLifetime`). Connections, keys and saved Helply settings from before this stay as they were.
 
 ## Privacy notice
