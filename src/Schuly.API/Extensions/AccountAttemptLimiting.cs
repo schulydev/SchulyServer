@@ -17,6 +17,7 @@ namespace Schuly.API.Extensions
             public readonly List<long> Stamps = [];
             public TimeSpan Window;
             public long NextAllowed;
+            public int Waiting;
         }
 
         private readonly ConcurrentDictionary<string, Bucket> _buckets = new();
@@ -45,11 +46,12 @@ namespace Schuly.API.Extensions
         }
 
         /// <summary>
-        /// Takes one attempt on a target that is slowed down rather than locked: past <paramref name="freeAttempts"/> in the window each attempt pushes the next allowed moment out by
-        /// <paramref name="step"/> per attempt over, up to <paramref name="max"/>. A request arriving before that moment is refused (null, with the wait) and counts for nothing, so parallel
-        /// requests cannot get through the delay together; the check and the reservation happen under one lock.
+        /// Takes one attempt on a target that is slowed down, never locked: past <paramref name="freeAttempts"/> in the window each attempt spaces the next one out by
+        /// <paramref name="step"/> per attempt over, up to <paramref name="max"/>. Under one lock the attempt reserves the slot <c>max(now, NextAllowed)</c> and moves <c>NextAllowed</c> past it,
+        /// so parallel attempts are served one after another and the caller waits <paramref name="wait"/>. Every request is served eventually; only when <paramref name="maxQueue"/> attempts
+        /// already wait is a new one refused (null, <paramref name="queueFull"/>), unless <paramref name="exempt"/>, which neither waits nor is refused. Call <see cref="Release"/> once the wait is over.
         /// </summary>
-        public long? TryAdmitDelayed(string key, TimeSpan window, int freeAttempts, TimeSpan step, TimeSpan max, out TimeSpan retryAfter)
+        public long? ReserveSlot(string key, TimeSpan window, int freeAttempts, TimeSpan step, TimeSpan max, int maxQueue, bool exempt, out TimeSpan wait, out bool queueFull)
         {
             var now = time.GetUtcNow().UtcTicks;
             Sweep(now);
@@ -58,20 +60,64 @@ namespace Schuly.API.Extensions
             {
                 bucket.Window = window;
                 bucket.Stamps.RemoveAll(s => Elapsed(s, now) >= window);
-                if (bucket.NextAllowed > now)
+                queueFull = false;
+                wait = TimeSpan.Zero;
+                if (exempt)
                 {
-                    retryAfter = Elapsed(now, bucket.NextAllowed);
+                    bucket.Stamps.Add(now);
+                    return now;
+                }
+
+                var slot = Math.Max(now, bucket.NextAllowed);
+                if (slot > now && bucket.Waiting >= Math.Max(0, maxQueue))
+                {
+                    queueFull = true;
+                    wait = Elapsed(now, slot);
                     return null;
                 }
 
                 bucket.Stamps.Add(now);
                 var excess = bucket.Stamps.Count - freeAttempts;
-                if (excess > 0)
-                    bucket.NextAllowed = now + Math.Min(max.Ticks, step.Ticks * excess);
-                retryAfter = TimeSpan.Zero;
+                bucket.NextAllowed = excess > 0 ? slot + Math.Min(max.Ticks, step.Ticks * excess) : slot;
+                if (slot > now)
+                {
+                    bucket.Waiting++;
+                    wait = Elapsed(now, slot);
+                }
+
                 return now;
             }
         }
+
+        /// <summary>Ends a wait that <see cref="ReserveSlot"/> handed out.</summary>
+        public void Release(string key)
+        {
+            if (!_buckets.TryGetValue(key, out var bucket))
+                return;
+            lock (bucket)
+                bucket.Waiting = Math.Max(0, bucket.Waiting - 1);
+        }
+
+        private readonly ConcurrentDictionary<string, long> _known = new();
+        private const int MaxKnown = 200_000;
+
+        /// <summary>Remembers that this key (a target and client address) signed in successfully, for <paramref name="ttl"/>.</summary>
+        public void MarkKnown(string key, TimeSpan ttl)
+        {
+            var now = time.GetUtcNow().UtcTicks;
+            if (_known.Count >= MaxKnown && !_known.ContainsKey(key))
+            {
+                foreach (var (k, expires) in _known)
+                    if (expires <= now)
+                        _known.TryRemove(k, out _);
+                if (_known.Count >= MaxKnown)
+                    return;
+            }
+
+            _known[key] = now + ttl.Ticks;
+        }
+
+        public bool IsKnown(string key) => _known.TryGetValue(key, out var expires) && expires > time.GetUtcNow().UtcTicks;
 
         public void Refund(string key, long stamp)
         {
@@ -96,7 +142,7 @@ namespace Schuly.API.Extensions
                 lock (bucket)
                 {
                     bucket.Stamps.RemoveAll(s => Elapsed(s, now) >= bucket.Window);
-                    if (bucket.Stamps.Count == 0 && bucket.NextAllowed <= now)
+                    if (bucket.Stamps.Count == 0 && bucket.NextAllowed <= now && bucket.Waiting == 0)
                         _buckets.TryRemove(key, out _);
                 }
             }
@@ -159,13 +205,14 @@ namespace Schuly.API.Extensions
 
     /// <summary>
     /// Per-target limit on the sign-in routes, in two tiers so an attacker cannot lock the real owner out:
-    /// per (target + client address) a hard limit, and per target across all addresses a serialized progressive delay (passwords and long tokens), a hard cap (short codes and challenges) or a higher hard limit (mail routes).
+    /// per (target + client address) a hard limit, and per target across all addresses a serialized progressive delay that spaces attempts out and refuses only on a full queue (passwords and long tokens), a hard cap (short codes and challenges) or a higher hard limit (mail routes).
     /// A request whose target cannot be read unambiguously is refused (413/400): the limiter never skips a check the handler would still act on.
     /// The refusal is the same whether or not the target exists. Runs after the rate limiter, so a flood from one address is stopped before the body is read.
     /// </summary>
     public sealed class AccountAttemptMiddleware(RequestDelegate next, AccountAttemptTracker tracker, IOptions<RateLimitOptions> options)
     {
         public const int MaxBodyBytes = 8192;
+        public static readonly TimeSpan KnownGoodLifetime = TimeSpan.FromDays(30);
 
         public async Task InvokeAsync(HttpContext context)
         {
@@ -228,16 +275,30 @@ namespace Schuly.API.Extensions
             }
             else
             {
+                // Passwords and long tokens: never refused on the strength of other addresses. Attempts are spaced out one after another and all served; only a full queue refuses,
+                // and not the (target, address) pairs that signed in before, so an attacker's steady stream cannot lock the owner out of their usual device.
                 var step = TimeSpan.FromMilliseconds(Math.Max(0, limits.DelayStepMilliseconds));
                 var max = TimeSpan.FromSeconds(Math.Max(0, limits.DelayMaxSeconds));
-                if (tracker.TryAdmitDelayed(globalKey, hour, limits.AllAddressesFailuresPerHour, step, max, out retryAfter) is not { } admitted)
+                var known = tracker.IsKnown("good:" + localKey);
+                if (tracker.ReserveSlot(globalKey, hour, limits.AllAddressesFailuresPerHour, step, max, limits.DelayQueueLength, known, out var wait, out var queueFull) is not { } admitted)
                 {
                     tracker.Refund(localKey, localStamp);
-                    await RateLimitingExtensions.WriteRejectionAsync(context, retryAfter, context.RequestAborted);
+                    await RateLimitingExtensions.WriteRejectionAsync(context, wait, context.RequestAborted);
                     return;
                 }
 
                 globalStamp = admitted;
+                if (wait > TimeSpan.Zero)
+                {
+                    try
+                    {
+                        await Task.Delay(wait, context.RequestAborted);
+                    }
+                    finally
+                    {
+                        tracker.Release(globalKey);
+                    }
+                }
             }
 
             await next(context);
@@ -245,6 +306,7 @@ namespace Schuly.API.Extensions
             {
                 tracker.Refund(localKey, localStamp);
                 tracker.Refund(globalKey, globalStamp);
+                tracker.MarkKnown("good:" + localKey, KnownGoodLifetime);
             }
         }
 

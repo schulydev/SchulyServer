@@ -41,8 +41,11 @@ namespace Schuly.API.Extensions
 
         public int PerAccountWindowMinutes { get; set; } = 15;
 
-        /// <summary>Per target across all addresses: failed sign-ins per hour before each further attempt is delayed. Requests arriving inside the delay get a 429 with Retry-After, so parallel requests cannot skip it.</summary>
+        /// <summary>Per target across all addresses: failed sign-ins per hour before attempts are spaced out one after another (never refused for this alone).</summary>
         public int AllAddressesFailuresPerHour { get; set; } = 30;
+
+        /// <summary>How many attempts on one target may wait for their slot at once. Only when the queue is full is a new one refused (429), and never one from an address that signed in to this target within 30 days.</summary>
+        public int DelayQueueLength { get; set; } = 10;
 
         /// <summary>The delay added per attempt over <see cref="AllAddressesFailuresPerHour"/>, up to <see cref="DelayMaxSeconds"/>.</summary>
         public int DelayStepMilliseconds { get; set; } = 1000;

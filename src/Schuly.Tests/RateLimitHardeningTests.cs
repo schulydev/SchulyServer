@@ -207,32 +207,81 @@ namespace Schuly.Tests
         }
 
         [Test]
-        public async Task Failures_across_addresses_slow_the_account_down_and_refuse_requests_inside_the_delay()
+        public async Task Failures_across_addresses_space_attempts_out_but_serve_every_one()
         {
-            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "2"), ("RateLimits:SignIn:DelayStepMilliseconds", "1200"), ("RateLimits:SignIn:DelayMaxSeconds", "1"));
+            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "1"), ("RateLimits:SignIn:DelayStepMilliseconds", "400"), ("RateLimits:SignIn:DelayMaxSeconds", "1"));
 
-            await Assert.That((int)(await host.Login("victim@example.com", ip: "198.51.100.1")).StatusCode).IsEqualTo(401);
-            await Assert.That((int)(await host.Login("victim@example.com", ip: "198.51.100.2")).StatusCode).IsEqualTo(401);
-            // The third failure is admitted but sets the next allowed moment; anything inside it is refused, from any address, even with the right password.
-            await Assert.That((int)(await host.Login("victim@example.com", ip: "198.51.100.3")).StatusCode).IsEqualTo(401);
-            await AssertRejected(await host.Login("victim@example.com", ip: "198.51.100.4"));
-            await AssertRejected(await host.Login("victim@example.com", "ok", ip: "198.51.100.5"));
-            await Assert.That((int)(await host.Login("someone-else@example.com", ip: "198.51.100.4")).StatusCode).IsEqualTo(401);
+            await host.Login("victim@example.com", ip: "198.51.100.1");
+            await host.Login("victim@example.com", ip: "198.51.100.2");
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var third = await host.Login("victim@example.com", ip: "198.51.100.3");
+            var fourth = await host.Login("victim@example.com", "ok", ip: "198.51.100.4");
 
-            await Task.Delay(TimeSpan.FromMilliseconds(1100));
-            await Assert.That((int)(await host.Login("victim@example.com", "ok", ip: "198.51.100.6")).StatusCode).IsEqualTo(200);
+            await Assert.That((int)third.StatusCode).IsEqualTo(401);
+            await Assert.That((int)fourth.StatusCode).IsEqualTo(200);
+            await Assert.That(timer.Elapsed >= TimeSpan.FromMilliseconds(700)).IsTrue();
         }
 
         [Test]
-        public async Task Parallel_logins_across_addresses_cannot_skip_the_delay()
+        public async Task Parallel_attempts_on_one_account_are_spaced_out()
         {
-            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "2"), ("RateLimits:SignIn:DelayStepMilliseconds", "5000"), ("RateLimits:SignIn:DelayMaxSeconds", "5"));
+            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "1"), ("RateLimits:SignIn:DelayStepMilliseconds", "300"), ("RateLimits:SignIn:DelayMaxSeconds", "1"));
+            var timer = System.Diagnostics.Stopwatch.StartNew();
 
-            var responses = await Task.WhenAll(Enumerable.Range(1, 40).Select(i => host.Login("victim@example.com", ip: $"198.51.100.{i}")));
+            // Slots: now, now, +300 ms (excess 1 after the second), then 600, 900 ... the fifth cannot finish before about 1.2 s.
+            var done = await Task.WhenAll(Enumerable.Range(1, 5).Select(async i =>
+            {
+                var response = await host.Login("victim@example.com", ip: $"198.51.100.{i}");
+                return (response.StatusCode, timer.Elapsed);
+            }));
 
-            // Two free attempts, then the third sets the delay: nothing else gets through.
-            await Assert.That(responses.Count(r => (int)r.StatusCode == 401)).IsEqualTo(3);
-            await Assert.That(responses.Count(r => (int)r.StatusCode == 429)).IsEqualTo(37);
+            await Assert.That(done.All(d => (int)d.StatusCode == 401)).IsTrue();
+            await Assert.That(done.Max(d => d.Elapsed) >= TimeSpan.FromMilliseconds(1000)).IsTrue();
+            await Assert.That(done.Count(d => d.Elapsed >= TimeSpan.FromMilliseconds(250))).IsGreaterThanOrEqualTo(3);
+        }
+
+        [Test]
+        public async Task A_full_queue_refuses_unknown_addresses_but_never_the_owners_usual_one()
+        {
+            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "1"), ("RateLimits:SignIn:DelayStepMilliseconds", "2000"), ("RateLimits:SignIn:DelayMaxSeconds", "2"), ("RateLimits:SignIn:DelayQueueLength", "3"));
+
+            // The owner signs in once from home; that pair is now known.
+            await Assert.That((int)(await host.Login("victim@example.com", "ok", ip: "192.0.2.10")).StatusCode).IsEqualTo(200);
+
+            // An attacker floods the target from many addresses: the queue fills and the rest is refused.
+            var flood = Enumerable.Range(1, 12).Select(i => host.Login("victim@example.com", ip: $"198.51.100.{i}")).ToList();
+            await Task.Delay(300);
+
+            // Meanwhile the owner at home still gets through, immediately; a stranger is refused.
+            var owner = await host.Login("victim@example.com", "ok", ip: "192.0.2.10");
+            var stranger = await host.Login("victim@example.com", "ok", ip: "192.0.2.99");
+
+            await Assert.That((int)owner.StatusCode).IsEqualTo(200);
+            await AssertRejected(stranger);
+            var results = await Task.WhenAll(flood);
+            await Assert.That(results.Count(r => (int)r.StatusCode == 429)).IsGreaterThan(0);
+            await Assert.That(results.Count(r => (int)r.StatusCode == 401)).IsGreaterThanOrEqualTo(3);
+        }
+
+        [Test]
+        public async Task A_steady_stream_of_failures_does_not_lock_the_owner_out()
+        {
+            await using var host = await StartAsync(("RateLimits:SignIn:AllAddressesFailuresPerHour", "1"), ("RateLimits:SignIn:DelayStepMilliseconds", "200"), ("RateLimits:SignIn:DelayMaxSeconds", "1"), ("RateLimits:SignIn:DelayQueueLength", "2"));
+            await Assert.That((int)(await host.Login("victim@example.com", "ok", ip: "192.0.2.10")).StatusCode).IsEqualTo(200);
+
+            using var stop = new CancellationTokenSource();
+            var attacker = Task.Run(async () =>
+            {
+                for (var i = 1; !stop.IsCancellationRequested; i++)
+                    _ = host.Login("victim@example.com", ip: $"198.51.{i % 200}.{i % 250 + 1}");
+                await Task.CompletedTask;
+            });
+            await Task.Delay(500);
+
+            for (var i = 0; i < 5; i++)
+                await Assert.That((int)(await host.Login("victim@example.com", "ok", ip: "192.0.2.10")).StatusCode).IsEqualTo(200);
+            stop.Cancel();
+            await attacker;
         }
 
         [Test]
