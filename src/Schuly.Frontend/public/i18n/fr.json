@@ -1268,7 +1268,8 @@
       "none": "Aucune app connectée",
       "noneHint": "Ajoute Schuly à une app d'IA avec les étapes ci-dessus. Elle apparaît ici après ton autorisation.",
       "loadFailed": "Impossible de charger tes apps connectées.",
-      "revokeFailed": "Impossible de révoquer cette app. Réessaie."
+      "revokeFailed": "Impossible de révoquer cette app. Réessaie.",
+      "identity": "Identité de l'app : {{host}}"
     },
     "editPermissions": "Modifier les autorisations",
     "revokeName": "Révoquer {{name}}",
@@ -1314,7 +1315,9 @@
       "loadFailed": "Impossible de charger tes clés API.",
       "createFailed": "Impossible de créer la clé. Réessaie.",
       "revokeFailed": "Impossible de révoquer cette clé. Réessaie.",
-      "apiKey": "clé API"
+      "apiKey": "clé API",
+      "surfaces": "Où cette clé fonctionne",
+      "scopes": "Portées"
     },
     "authorize": {
       "checking": "Vérification de la demande…",
@@ -1329,6 +1332,19 @@
       "invalidTitle": "Cette demande ne peut pas être autorisée",
       "invalid": "La demande n'est pas valable.",
       "checkFailed": "Impossible de vérifier cette demande. Réessaie depuis ton app."
+    },
+    "surface": {
+      "mcp": "MCP",
+      "rest": "API REST"
+    },
+    "api": {
+      "title": "Utiliser l'API",
+      "description": "Les clés API fonctionnent aussi sur une partie de l'API REST. Le document OpenAPI liste exactement ces opérations et la portée requise pour chacune.",
+      "spec": "Document OpenAPI",
+      "openSpec": "Ouvrir le document OpenAPI",
+      "curlHint": "Envoie la clé comme jeton Bearer. Cet appel liste tes examens et nécessite la portée Tests.",
+      "curl": "Exemple curl",
+      "limits": "Chaque clé est limitée à 120 requêtes par minute. Chaque appel apparaît dans l'activité de la clé."
     }
   },
   "notes": {

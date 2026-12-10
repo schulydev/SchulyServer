@@ -94,7 +94,7 @@ namespace Schuly.Application.Queries.Mcp
 
         public static McpApiKeyDto ToDto(McpApiKeySummary k) => new(k.Id, k.Name, k.Prefix, k.Permissions, k.CreatedAt, k.ExpiresAt, k.LastUsedAt, ["rest", "mcp"], McpScopes.Granted(k.Permissions));
 
-        public static McpConnectionDto ToDto(McpGrantSummary g) => new(g.Id, g.ClientName, g.ClientUri, g.RedirectHosts, g.Permissions, g.CreatedAt, g.LastUsedAt);
+        public static McpConnectionDto ToDto(McpGrantSummary g) => new(g.Id, g.ClientName, g.ClientUri, g.RedirectHosts, g.Permissions, g.CreatedAt, g.LastUsedAt, g.ClientIdHost);
 
         private static string Build(string redirectUri, Dictionary<string, string?> values) =>
             QueryHelpers.AddQueryString(redirectUri, values.Where(v => v.Value is not null));

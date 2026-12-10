@@ -1268,7 +1268,8 @@
       "none": "No connected apps",
       "noneHint": "Add Schuly to an AI app with the steps above. It shows up here after you approve it.",
       "loadFailed": "We could not load your connected apps.",
-      "revokeFailed": "We could not revoke this app. Try again."
+      "revokeFailed": "We could not revoke this app. Try again.",
+      "identity": "App identity: {{host}}"
     },
     "editPermissions": "Edit permissions",
     "revokeName": "Revoke {{name}}",
@@ -1314,7 +1315,9 @@
       "loadFailed": "We could not load your API keys.",
       "createFailed": "We could not create the key. Try again.",
       "revokeFailed": "We could not revoke this key. Try again.",
-      "apiKey": "API key"
+      "apiKey": "API key",
+      "surfaces": "Where this key works",
+      "scopes": "Scopes"
     },
     "authorize": {
       "checking": "Checking the request...",
@@ -1329,6 +1332,19 @@
       "invalidTitle": "This request can't be approved",
       "invalid": "The request is not valid.",
       "checkFailed": "We could not check this request. Try again from your app."
+    },
+    "surface": {
+      "mcp": "MCP",
+      "rest": "REST API"
+    },
+    "api": {
+      "title": "Use the API",
+      "description": "API keys also work on a part of the REST API. The OpenAPI document lists exactly those operations and the scope each one needs.",
+      "spec": "OpenAPI document",
+      "openSpec": "Open the OpenAPI document",
+      "curlHint": "Send the key as a bearer token. This call lists your exams and needs the Exams scope.",
+      "curl": "curl example",
+      "limits": "Each key is limited to 120 requests per minute. Every call is logged in the key's activity."
     }
   },
   "notes": {

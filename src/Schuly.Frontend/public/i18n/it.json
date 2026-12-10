@@ -1268,7 +1268,8 @@
       "none": "Nessuna app collegata",
       "noneHint": "Aggiungi Schuly a un'app di IA con i passaggi sopra. Comparirà qui dopo la tua approvazione.",
       "loadFailed": "Impossibile caricare le app collegate.",
-      "revokeFailed": "Impossibile revocare questa app. Riprova."
+      "revokeFailed": "Impossibile revocare questa app. Riprova.",
+      "identity": "Identità dell'app: {{host}}"
     },
     "editPermissions": "Modifica i permessi",
     "revokeName": "Revoca {{name}}",
@@ -1314,7 +1315,9 @@
       "loadFailed": "Impossibile caricare le chiavi API.",
       "createFailed": "Impossibile creare la chiave. Riprova.",
       "revokeFailed": "Impossibile revocare questa chiave. Riprova.",
-      "apiKey": "chiave API"
+      "apiKey": "chiave API",
+      "surfaces": "Dove funziona questa chiave",
+      "scopes": "Ambiti"
     },
     "authorize": {
       "checking": "Verifica della richiesta…",
@@ -1329,6 +1332,19 @@
       "invalidTitle": "Questa richiesta non può essere approvata",
       "invalid": "La richiesta non è valida.",
       "checkFailed": "Impossibile verificare questa richiesta. Riprova dalla tua app."
+    },
+    "surface": {
+      "mcp": "MCP",
+      "rest": "API REST"
+    },
+    "api": {
+      "title": "Usare l'API",
+      "description": "Le chiavi API funzionano anche su una parte dell'API REST. Il documento OpenAPI elenca esattamente queste operazioni e l'ambito richiesto da ciascuna.",
+      "spec": "Documento OpenAPI",
+      "openSpec": "Apri il documento OpenAPI",
+      "curlHint": "Invia la chiave come token Bearer. Questa chiamata elenca i tuoi esami e richiede l'ambito Verifiche.",
+      "curl": "Esempio curl",
+      "limits": "Ogni chiave è limitata a 120 richieste al minuto. Ogni chiamata compare nell'attività della chiave."
     }
   },
   "notes": {

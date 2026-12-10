@@ -59,7 +59,7 @@ namespace Schuly.Infrastructure.Mcp
     /// <summary>Who a valid MCP credential belongs to and what it may do.</summary>
     public record McpCaller(Guid ApplicationUserId, string ExternalId, McpPermissionSet Permissions, string Kind, Guid? GrantId, Guid? ApiKeyId);
 
-    public record McpGrantSummary(Guid Id, string ClientName, string? ClientUri, IReadOnlyList<string> RedirectHosts, McpPermissionSet Permissions, DateTime CreatedAt, DateTime? LastUsedAt);
+    public record McpGrantSummary(Guid Id, string ClientName, string? ClientUri, IReadOnlyList<string> RedirectHosts, McpPermissionSet Permissions, DateTime CreatedAt, DateTime? LastUsedAt, string? ClientIdHost = null);
 
     public record McpApiKeySummary(Guid Id, string Name, string Prefix, McpPermissionSet Permissions, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? LastUsedAt);
 

@@ -27,6 +27,16 @@ export function mcpUrl(origin: string): string {
   return `${origin}/mcp`;
 }
 
+/** The OpenAPI document of the part of the REST API that API keys may call. */
+export function publicOpenApiUrl(origin: string): string {
+  return `${origin}/openapi/public.json`;
+}
+
+/** A first call with an API key; the placeholder is never a real key. */
+export function curlExample(origin: string): string {
+  return `curl -H "Authorization: Bearer schuly_pat_YOUR_KEY" ${origin}/api/Exams`;
+}
+
 export function cursorInstallLink(url: string): string {
   const config = btoa(JSON.stringify({ url }));
   return `cursor://anysphere.cursor-deeplink/mcp/install?name=schuly&config=${encodeURIComponent(config)}`;

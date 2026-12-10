@@ -8,7 +8,7 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { McpActivity } from '../../core/mcp-api';
 import { McpPermissionSet, samePermissions, schoolDataPreset } from '../../core/mcp-permissions';
 import { McpPermissionEditor } from '../../shared/mcp-permission-editor';
-import { formatDateTime } from './format';
+import { activityLabel, formatDateTime } from './format';
 
 /** Side sheet to change what a connected app or API key may do, with its recent activity. */
 @Component({
@@ -32,8 +32,14 @@ import { formatDateTime } from './format';
               <ul class="divide-y rounded-lg border text-sm">
                 @for (entry of activity(); track $index) {
                   <li class="flex items-center justify-between gap-2 px-3 py-2">
-                    <span class="min-w-0 truncate font-mono text-xs">{{ entry.toolName }}</span>
+                    <span class="flex min-w-0 items-center gap-2">
+                      <span hlmBadge variant="outline">{{ (entry.surface === 'rest' ? 'mcp.surface.rest' : 'mcp.surface.mcp') | translate }}</span>
+                      <span class="min-w-0 truncate font-mono text-xs">{{ label(entry) }}</span>
+                    </span>
                     <span class="flex shrink-0 items-center gap-2">
+                      @if (entry.statusCode) {
+                        <span class="text-muted-foreground font-mono text-xs">{{ entry.statusCode }}</span>
+                      }
                       <time class="text-muted-foreground text-xs" [attr.datetime]="entry.at">{{ time(entry.at) }}</time>
                       <span hlmBadge [variant]="entry.allowed ? 'secondary' : 'destructive'">{{
                         entry.allowed ? ('mcp.edit.allowed' | translate) : ('mcp.edit.denied' | translate)
@@ -86,6 +92,8 @@ export class McpEditSheet {
     const initial = this.initial();
     return !!initial && !samePermissions(initial, this.draft());
   });
+
+  protected label = activityLabel;
 
   protected time(value: string): string {
     return formatDateTime(value);

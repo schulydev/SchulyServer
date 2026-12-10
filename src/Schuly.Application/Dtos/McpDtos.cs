@@ -8,7 +8,7 @@ namespace Schuly.Application.Dtos
     /// <summary>Where the browser goes after the user approved or denied: back to the app, with a code or an error.</summary>
     public record McpAuthorizationDecisionDto(string RedirectUrl);
 
-    public record McpConnectionDto(Guid Id, string ClientName, string? ClientUri, IReadOnlyList<string> RedirectHosts, McpPermissionSet Permissions, DateTime CreatedAt, DateTime? LastUsedAt);
+    public record McpConnectionDto(Guid Id, string ClientName, string? ClientUri, IReadOnlyList<string> RedirectHosts, McpPermissionSet Permissions, DateTime CreatedAt, DateTime? LastUsedAt, string? ClientIdHost = null);
 
     public record McpApiKeyDto(Guid Id, string Name, string Prefix, McpPermissionSet Permissions, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? LastUsedAt, IReadOnlyList<string> Surfaces, IReadOnlyList<string> Scopes);
 

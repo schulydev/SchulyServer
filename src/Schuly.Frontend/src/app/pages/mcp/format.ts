@@ -22,3 +22,9 @@ export function relativeTime(value: string | null | undefined, now = Date.now())
 
 export const formatDate = (value: string): string => formatWhen(value, 'date');
 export const formatDateTime = (value: string): string => formatWhen(value, 'dayMonthTime');
+
+/** The line shown for one recorded call: "GET /api/grades" for REST, the tool name for MCP. */
+export function activityLabel(entry: { toolName: string; surface?: string; method?: string | null; routePattern?: string | null }): string {
+  if (entry.surface === 'rest') return `${entry.method ?? ''} ${entry.routePattern ?? entry.toolName}`.trim();
+  return entry.toolName;
+}
