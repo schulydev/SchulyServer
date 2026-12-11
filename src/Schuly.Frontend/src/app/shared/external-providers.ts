@@ -76,7 +76,7 @@ export const orderProviders = (providers: SignInProvider[]): SignInProvider[] =>
             }
             @if (provider.key === lastUsed) {
               <span
-                class="bg-primary text-primary-foreground pointer-events-none absolute -top-2 right-3 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none"
+                class="bg-primary text-primary-foreground pointer-events-none absolute top-0 right-0 rounded-tr-md rounded-bl-md px-1.5 py-px text-[10px] leading-tight font-medium"
                 >{{ 'auth.login.lastUsed' | translate }}</span
               >
             }
