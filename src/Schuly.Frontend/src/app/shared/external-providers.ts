@@ -28,7 +28,7 @@ export const orderProviders = (providers: SignInProvider[]): SignInProvider[] =>
               hlmBtn
               size="lg"
               type="button"
-              class="bg-black text-white hover:bg-black/85 dark:bg-white dark:text-black dark:hover:bg-white/85"
+              class="border border-black bg-black text-white hover:bg-black/85 dark:border-input"
               [disabled]="redirecting()"
               (click)="signInWith(provider.key)"
             >
