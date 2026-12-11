@@ -53,7 +53,7 @@ import { ThemeStore } from '../../stores/theme.store';
       </div>
 
       <footer
-        class="text-muted-foreground flex flex-col gap-3 pt-6 pb-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+        class="text-muted-foreground flex flex-col gap-3 pt-6 pb-6 text-sm min-[900px]:pb-8 [@media(min-width:900px)_and_(max-height:60rem)]:pb-4 sm:flex-row sm:items-center sm:justify-between"
       >
         <nav [attr.aria-label]="'auth.layout.legal' | translate">
           <ul class="flex flex-wrap gap-x-4 gap-y-1">
