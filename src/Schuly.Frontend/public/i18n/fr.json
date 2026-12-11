@@ -322,6 +322,7 @@
       "showPassword": "Afficher le mot de passe",
       "or": "ou",
       "continueWith": "Continuer avec {{name}}",
+      "lastUsed": "Utilisé récemment",
       "recoveryCode": "Code de récupération",
       "authCode": "Code d'authentification",
       "remember": "Se souvenir de cet appareil pendant 30 jours",

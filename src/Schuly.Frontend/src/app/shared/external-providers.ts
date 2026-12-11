@@ -7,8 +7,22 @@ import { firstValueFrom } from 'rxjs';
 import { AuthApi, SignInProvider } from '../core/auth-api';
 import { beginExternalSignIn } from '../core/external-sign-in';
 
+const LAST_USED_KEY = 'schuly.lastSignInProvider';
+
+/** The provider this browser signed in with last; storage can be blocked (private mode), so failures mean "none". */
+const readLastUsed = (): string | null => {
+  try {
+    return localStorage.getItem(LAST_USED_KEY);
+  } catch {
+    return null;
+  }
+};
+
 /** Apple first, then the rest in the order the server lists them. */
-export const orderProviders = (providers: SignInProvider[]): SignInProvider[] => [...providers.filter((p) => p.key === 'apple'), ...providers.filter((p) => p.key !== 'apple')];
+export const orderProviders = (providers: SignInProvider[]): SignInProvider[] => [
+  ...providers.filter((p) => p.key === 'apple'),
+  ...providers.filter((p) => p.key !== 'apple'),
+];
 
 /** The "or" divider and one button per configured sign-in provider. Both finish on /login, which owns the return trip. */
 @Component({
@@ -23,26 +37,50 @@ export const orderProviders = (providers: SignInProvider[]): SignInProvider[] =>
       </div>
       <div class="flex flex-col gap-2">
         @for (provider of providers(); track provider.key) {
-          @if (provider.key === 'apple') {
-            <button
-              hlmBtn
-              size="lg"
-              type="button"
-              class="bg-black text-white hover:bg-black/85 dark:bg-white dark:text-black dark:hover:bg-white/85"
-              [disabled]="redirecting()"
-              (click)="signInWith(provider.key)"
-            >
-              <svg viewBox="0 0 24 24" class="size-4" fill="currentColor" focusable="false" aria-hidden="true"><path [attr.d]="applePath" /></svg>
-              {{ 'auth.login.continueWith' | translate: { name: provider.display_name } }}
-            </button>
-          } @else {
-            <button hlmBtn variant="outline" size="lg" type="button" [disabled]="redirecting()" (click)="signInWith(provider.key)">
-              @if (provider.icon_url) {
-                <img [src]="provider.icon_url" alt="" class="size-4" />
-              }
-              {{ 'auth.login.continueWith' | translate: { name: provider.display_name } }}
-            </button>
-          }
+          <div class="relative">
+            @if (provider.key === 'apple') {
+              <button
+                hlmBtn
+                size="lg"
+                type="button"
+                class="w-full bg-black text-white hover:bg-black/85 dark:bg-white dark:text-black dark:hover:bg-white/85"
+                [disabled]="redirecting()"
+                (click)="signInWith(provider.key)"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="size-4"
+                  fill="currentColor"
+                  focusable="false"
+                  aria-hidden="true"
+                >
+                  <path [attr.d]="applePath" />
+                </svg>
+                {{ 'auth.login.continueWith' | translate: { name: provider.display_name } }}
+              </button>
+            } @else {
+              <button
+                hlmBtn
+                variant="outline"
+                size="lg"
+                type="button"
+                class="w-full"
+                [disabled]="redirecting()"
+                (click)="signInWith(provider.key)"
+              >
+                @if (provider.icon_url) {
+                  <img [src]="provider.icon_url" alt="" class="size-4" />
+                }
+                {{ 'auth.login.continueWith' | translate: { name: provider.display_name } }}
+              </button>
+            }
+            @if (provider.key === lastUsed) {
+              <span
+                class="bg-primary text-primary-foreground pointer-events-none absolute -top-2 right-3 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none"
+                >{{ 'auth.login.lastUsed' | translate }}</span
+              >
+            }
+          </div>
         }
       </div>
     }
@@ -53,6 +91,7 @@ export class ExternalProviders implements OnInit {
   protected readonly applePath = siApple.path;
   protected readonly providers = signal<SignInProvider[]>([]);
   protected readonly redirecting = signal(false);
+  protected readonly lastUsed = readLastUsed();
 
   async ngOnInit(): Promise<void> {
     this.providers.set(orderProviders(await firstValueFrom(this.api.providers()).catch(() => [])));
@@ -60,6 +99,11 @@ export class ExternalProviders implements OnInit {
 
   protected async signInWith(provider: string): Promise<void> {
     this.redirecting.set(true);
+    try {
+      localStorage.setItem(LAST_USED_KEY, provider);
+    } catch {
+      // storage blocked: just no badge next time
+    }
     await beginExternalSignIn(provider, '/login');
   }
 }
