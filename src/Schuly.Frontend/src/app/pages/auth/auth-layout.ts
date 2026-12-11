@@ -75,7 +75,6 @@ import { ThemeStore } from '../../stores/theme.store';
           <p>© {{ year }} Schuly</p>
         </div>
       </footer>
-      <p class="text-muted-foreground max-w-3xl pb-6 text-xs">{{ 'auth.layout.trademarks' | translate }}</p>
     </div>
   `,
 })
