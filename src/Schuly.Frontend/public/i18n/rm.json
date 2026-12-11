@@ -262,7 +262,7 @@
   },
   "auth": {
     "privacy": {
-      "notice": "Tes conto Schuly memorisescha sin il server da Schuly las datas da scola che ti sincronisas: notas, urari, agenda ed absenzas cun lur motivs. Motivs d'absenza pon revelar datas da sanadad. Ti pos exportar u stizzar tias datas da tut temp en ils parameters.",
+      "notice": "Schuly memorisescha sin il server da Schuly las datas da scola che ti sincronisas: notas, urari, agenda ed absenzas cun motivs (quels pon revelar datas da sanadad). Export e stizzar da tut temp en ils parameters.",
       "swiss": "Jau frequent ina scola en Svizra.",
       "title": "Avant che cuntinuar.",
       "subtitle": "Legia per plaschair co che Schuly tracta tias datas.",
