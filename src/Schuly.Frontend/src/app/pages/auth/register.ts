@@ -81,8 +81,11 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
               }
               {{ 'nav.register' | translate }}
             </button>
-            <p class="text-muted-foreground text-sm">{{ notice | translate }}</p>
-            <p class="text-muted-foreground text-center text-sm">
+          </form>
+          <app-external-providers />
+          <div class="text-muted-foreground mt-4 flex flex-col gap-2 text-xs">
+            <p>{{ notice | translate }}</p>
+            <p>
               {{ 'auth.register.agree' | translate }}
               <a
                 class="text-foreground underline underline-offset-4"
@@ -100,8 +103,7 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
                 >{{ 'auth.register.policy' | translate }}</a
               >.
             </p>
-          </form>
-          <app-external-providers />
+          </div>
         </div>
       </section>
       <p class="text-muted-foreground text-center text-sm">
