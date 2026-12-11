@@ -56,7 +56,10 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
               />
             </div>
             <div hlmField>
-              <label hlmFieldLabel for="email">{{ 'auth.email' | translate }}</label>
+              <div class="flex items-baseline justify-between gap-2">
+                <label hlmFieldLabel for="email">{{ 'auth.email' | translate }}</label>
+                <span class="text-muted-foreground text-xs">{{ 'auth.register.emailHint' | translate }}</span>
+              </div>
               <input
                 hlmInput
                 id="email"
@@ -65,12 +68,13 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
                 placeholder="you@example.com"
                 [formField]="account.email"
               />
-              <p hlmFieldDescription>{{ 'auth.register.emailHint' | translate }}</p>
             </div>
             <div hlmField>
-              <label hlmFieldLabel for="new-password">{{ 'auth.password' | translate }}</label>
+              <div class="flex items-baseline justify-between gap-2">
+                <label hlmFieldLabel for="new-password">{{ 'auth.password' | translate }}</label>
+                <span class="text-muted-foreground text-xs">{{ 'auth.minLength' | translate }}</span>
+              </div>
               <app-password-field inputId="new-password" autocomplete="new-password" [formField]="account.password" />
-              <p hlmFieldDescription>{{ 'auth.minLength' | translate }}</p>
             </div>
             @if (error()) {
               <hlm-field-error forceShow>{{ error() }}</hlm-field-error>
@@ -93,7 +97,7 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
                 target="_blank"
                 rel="noopener"
                 >{{ 'auth.layout.terms' | translate }}</a
-              >.<br />
+              >.
               {{ 'auth.register.see' | translate }}
               <a
                 class="text-foreground underline underline-offset-4"
