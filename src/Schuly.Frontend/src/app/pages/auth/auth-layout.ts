@@ -13,18 +13,18 @@ import { ThemeStore } from '../../stores/theme.store';
     >
       <a
         href="https://schuly.dev"
-        class="flex items-center gap-2.5 self-start pt-6 text-base font-semibold tracking-tight min-[900px]:pt-8 min-[900px]:text-[17px]"
+        class="flex items-center gap-2.5 self-start pt-6 text-base font-semibold tracking-tight min-[900px]:pt-8 min-[900px]:text-[17px] [@media(min-width:900px)_and_(max-height:60rem)]:pt-4"
       >
         <img src="app_icon.png" alt="" class="size-7 rounded-md" />
         <span>Schuly</span>
       </a>
 
       <div class="grid flex-1 gap-4 min-[900px]:grid-cols-2">
-        <main class="flex flex-col items-center py-8 min-[900px]:justify-center min-[900px]:py-6">
-          <div class="rise-in flex w-full flex-col gap-8 min-[900px]:max-w-100 min-[900px]:gap-7">
-            <header class="flex flex-col gap-2.5 text-center min-[900px]:gap-3.5">
+        <main class="flex flex-col items-center py-8 min-[900px]:justify-center min-[900px]:py-6 [@media(min-width:900px)_and_(max-height:60rem)]:py-3">
+          <div class="rise-in flex w-full flex-col gap-8 min-[900px]:max-w-100 min-[900px]:gap-7 [@media(min-width:900px)_and_(max-height:60rem)]:gap-4">
+            <header class="flex flex-col gap-2.5 text-center min-[900px]:gap-3.5 [@media(min-width:900px)_and_(max-height:60rem)]:gap-2">
               <h1
-                class="text-4xl leading-[1.05] font-semibold tracking-tighter text-balance min-[900px]:text-5xl"
+                class="text-4xl leading-[1.05] font-semibold tracking-tighter text-balance min-[900px]:text-5xl [@media(min-width:900px)_and_(max-height:60rem)]:text-4xl"
               >
                 {{ title() }}
               </h1>

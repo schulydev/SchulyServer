@@ -43,7 +43,7 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
       } @else {
       <section hlmCard>
         <div hlmCardContent>
-          <form [formRoot]="account" class="flex flex-col gap-4">
+          <form [formRoot]="account" class="flex flex-col gap-3">
             <div hlmField>
               <label hlmFieldLabel for="username">{{ 'auth.username' | translate }}</label>
               <input
@@ -87,7 +87,7 @@ import { ConfirmEmail, confirmEmailHint } from './confirm-email';
             </button>
           </form>
           <app-external-providers />
-          <div class="text-muted-foreground mt-4 flex flex-col gap-2 text-xs">
+          <div class="text-muted-foreground mt-3 flex flex-col gap-1.5 text-xs">
             <p>{{ notice | translate }}</p>
             <p>
               {{ 'auth.register.agree' | translate }}
