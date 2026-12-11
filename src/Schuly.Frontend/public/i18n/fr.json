@@ -262,7 +262,7 @@
   },
   "auth": {
     "privacy": {
-      "notice": "Ton compte Schuly enregistre sur le serveur Schuly les données scolaires que tu synchronises : notes, horaire, agenda et absences avec leurs motifs. Les motifs d'absence peuvent révéler des données de santé. Tu peux exporter ou supprimer tes données à tout moment dans les paramètres.",
+      "notice": "Schuly enregistre sur le serveur Schuly les données scolaires que tu synchronises : notes, horaire, agenda et absences avec motifs (qui peuvent révéler des données de santé). Export et suppression à tout moment dans les paramètres.",
       "swiss": "Je fréquente une école en Suisse.",
       "title": "Avant de continuer.",
       "subtitle": "Lis comment Schuly traite tes données.",

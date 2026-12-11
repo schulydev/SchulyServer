@@ -262,7 +262,7 @@
   },
   "auth": {
     "privacy": {
-      "notice": "Your Schuly account stores the school data you sync on the Schuly server: grades, timetable, agenda, and absences including their reasons. Absence reasons can reveal health information. You can export or delete your data in Settings at any time.",
+      "notice": "Schuly stores the school data you sync on the Schuly server: grades, timetable, agenda and absences with reasons (which can reveal health data). Export or delete it anytime in Settings.",
       "swiss": "I attend a school in Switzerland.",
       "title": "Before you continue.",
       "subtitle": "Please read how Schuly handles your data.",

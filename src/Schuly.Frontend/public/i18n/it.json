@@ -262,7 +262,7 @@
   },
   "auth": {
     "privacy": {
-      "notice": "Il tuo account Schuly salva sul server Schuly i dati scolastici che sincronizzi: note, orario, agenda e assenze con i loro motivi. I motivi delle assenze possono rivelare dati sulla salute. Puoi esportare o eliminare i tuoi dati in qualsiasi momento nelle impostazioni.",
+      "notice": "Schuly salva sul server Schuly i dati scolastici che sincronizzi: note, orario, agenda e assenze con motivi (che possono rivelare dati sulla salute). Esportazione ed eliminazione in qualsiasi momento nelle impostazioni.",
       "swiss": "Frequento una scuola in Svizzera.",
       "title": "Prima di continuare.",
       "subtitle": "Leggi come Schuly tratta i tuoi dati.",

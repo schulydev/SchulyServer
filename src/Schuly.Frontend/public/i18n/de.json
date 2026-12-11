@@ -262,7 +262,7 @@
   },
   "auth": {
     "privacy": {
-      "notice": "Dein Schuly-Konto speichert die Schuldaten, die du synchronisierst, auf dem Schuly-Server: Noten, Stundenplan, Agenda und Absenzen samt Begründung. Absenzgründe können Gesundheitsdaten verraten. Du kannst deine Daten jederzeit in den Einstellungen exportieren oder löschen.",
+      "notice": "Schuly speichert deine synchronisierten Schuldaten auf dem Schuly-Server: Noten, Stundenplan, Agenda und Absenzen samt Begründung (kann Gesundheitsdaten verraten). Export und Löschung jederzeit in den Einstellungen.",
       "swiss": "Ich besuche eine Schule in der Schweiz.",
       "title": "Bevor es weitergeht.",
       "subtitle": "Bitte lies, wie Schuly mit deinen Daten umgeht.",

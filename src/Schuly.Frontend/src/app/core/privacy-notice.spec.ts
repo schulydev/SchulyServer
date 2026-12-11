@@ -45,7 +45,7 @@ describe('privacy notice', () => {
   };
 
   it('says absence reasons can reveal health information', () => {
-    expect(t(PRIVACY_NOTICE)).toContain('Absence reasons can reveal health information');
+    expect(t(PRIVACY_NOTICE)).toContain('absences with reasons (which can reveal health data)');
   });
 
   it('sends a user with an open notice to it and keeps where they were going', async () => {
@@ -110,7 +110,7 @@ describe('privacy notice', () => {
     it('asks nothing extra on a server without the Swiss limit', async () => {
       const fixture = await open(status());
       const text = (fixture.nativeElement as HTMLElement).textContent;
-      expect(text).toContain('Absence reasons can reveal health information');
+      expect(text).toContain('absences with reasons (which can reveal health data)');
       expect(text).not.toContain('I attend a school in Switzerland.');
       expect(continueButton(fixture).disabled).toBe(false);
     });
