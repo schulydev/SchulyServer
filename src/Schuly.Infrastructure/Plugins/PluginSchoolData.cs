@@ -133,9 +133,10 @@ namespace Schuly.Infrastructure.Plugins
                 if (record.ClassAverage is { } classAverage)
                     exam.ReportedClassAverage = classAverage;
 
+                var classNames = record.ClassNames is { Count: > 0 } names ? Clip(string.Join(',', names.Select(n => n.Trim())), 200) : null;
                 if (!existing.TryGetValue(record.ExternalId, out var row))
                 {
-                    row = new Grade { Source = Source, ExternalId = record.ExternalId, SchoolUserId = schoolUserId, Exam = exam, Score = record.Score, Weighting = record.Weight };
+                    row = new Grade { Source = Source, ExternalId = record.ExternalId, SchoolUserId = schoolUserId, Exam = exam, Score = record.Score, Weighting = record.Weight, ClassNames = classNames };
                     db.Grades.Add(row);
                     added++;
                     continue;
@@ -144,6 +145,7 @@ namespace Schuly.Infrastructure.Plugins
                 row.Exam = exam;
                 row.Score = record.Score;
                 row.Weighting = record.Weight;
+                if (classNames is not null) row.ClassNames = classNames;
                 if (IsModified(row)) updated++;
             }
 

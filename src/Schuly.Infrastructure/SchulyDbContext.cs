@@ -159,6 +159,7 @@ namespace Schuly.Infrastructure
                 // Swiss grades: 1.00–6.00 with 0.25/0.5 steps; weighting 0.00–9.99.
                 entity.Property(g => g.Score).HasPrecision(4, 2);
                 entity.Property(g => g.Weighting).HasPrecision(4, 2);
+                entity.Property(g => g.ClassNames).HasMaxLength(200);
                 entity.HasOne(g => g.SchoolUser)
                     .WithMany(su => su.Grades)
                     .HasForeignKey(g => g.SchoolUserId)

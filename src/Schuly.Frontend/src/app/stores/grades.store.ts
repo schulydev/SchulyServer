@@ -15,6 +15,7 @@ export interface GradeRow {
   weighting: number;
   classAverage: number;
   schoolId: string | null;
+  classNames: string[];
 }
 
 export interface SubjectAverage {
@@ -69,6 +70,7 @@ export const GradesStore = signalStore(
               weighting: grade.weighting ?? 1,
               classAverage: exam.classAverage,
               schoolId: exam.schoolId ?? null,
+              classNames: grade.classNames ?? [],
             })),
         )
         .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),

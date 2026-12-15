@@ -16,6 +16,8 @@ export interface ExamGrade {
   weighting: number;
   classAverage: number | null;
   schoolId: string | null;
+  /** The school classes of the grade's course (e.g. BW23a), when the school says. */
+  classNames?: string[];
 }
 
 export interface ReportSubject {
@@ -146,6 +148,23 @@ interface Candidate {
   graded: boolean;
 }
 
+/**
+ * The report group of the class a course is taught to: an exact class name first, else the one group whose class differs only in
+ * the trailing letter (classes get relettered between years, BM24e → BM24f).
+ */
+export function groupOfClasses(classNames: string[] | undefined, groups: Map<string, SemesterReport[]>): string | null {
+  const norm = (name: string) => name.trim().toLowerCase();
+  const stem = (name: string) => norm(name).replace(/(\d)[a-z]$/, '$1');
+  const wanted = (classNames ?? []).map(norm).filter(Boolean);
+  if (!wanted.length) return null;
+  const matching = (same: (wanted: string, report: string) => boolean) =>
+    [...groups].filter(([, list]) => list.some((r) => r.className && wanted.some((w) => same(w, norm(r.className))))).map(([group]) => group);
+  const exact = matching((w, c) => w === c);
+  if (exact.length) return exact[0];
+  const near = matching((w, c) => stem(w) === stem(c));
+  return near.length === 1 ? near[0] : null;
+}
+
 /** Every grade needs a class, but only reports know which subject belongs to which: the same subject in the same semester, else the latest. */
 function pickReportMatch(candidates: Candidate[], semester: string | null): Candidate | null {
   const same = candidates.filter((c) => c.semester === semester);
@@ -186,7 +205,7 @@ export function buildGradeGroups(grades: ExamGrade[], reports: SemesterReport[],
     const dated = grade.date ? semesterOfDate(grade.date) : null;
     const semester = dated ? semesterKey(dated.yearStart, dated.half) : null;
     const match = pickReportMatch(bySubject.get(subjectKey(grade.subject)) ?? [], semester);
-    const group = match?.group ?? classHint(grade) ?? (reportGroups.size === 0 ? DEFAULT_GROUP : reportGroups.size === 1 ? [...reportGroups.keys()][0] : OTHER_GROUP);
+    const group = groupOfClasses(grade.classNames, reportGroups) ?? match?.group ?? classHint(grade) ?? (reportGroups.size === 0 ? DEFAULT_GROUP : reportGroups.size === 1 ? [...reportGroups.keys()][0] : OTHER_GROUP);
     placed.set(group, [...(placed.get(group) ?? []), { semester: semester ?? match?.semester ?? null, row: grade }]);
   }
 
