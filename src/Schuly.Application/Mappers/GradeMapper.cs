@@ -13,7 +13,8 @@ namespace Schuly.Application.Mappers
                 Score = grade.Score,
                 Weighting = grade.Weighting,
                 ExamId = grade.ExamId,
-                SchoolUserId = grade.SchoolUserId
+                SchoolUserId = grade.SchoolUserId,
+                ClassNames = grade.ClassNames?.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() ?? []
             };
         }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ExamGrade, OTHER_GROUP, SemesterReport, hasPromotionDecisions, chooseGradeCase, gradeHeadline, promotionOutlook, allSemestersAverage, buildGradeGroups, cleanExamName, countsInAverage, halfGrade, isBbbWebsite, negativeDeviation, oneDecimal, promotionText, semesterAverage, semesterOfDate, subjectKey, subjectLabel, weightedMean } from './grade-report';
+import { ExamGrade, OTHER_GROUP, SemesterReport, hasPromotionDecisions, chooseGradeCase, gradeHeadline, promotionOutlook, allSemestersAverage, buildGradeGroups, groupOfClasses, cleanExamName, countsInAverage, halfGrade, isBbbWebsite, negativeDeviation, oneDecimal, promotionText, semesterAverage, semesterOfDate, subjectKey, subjectLabel, weightedMean } from './grade-report';
 
 let id = 0;
 const exam = (subject: string, date: string | null, score: number, weighting = 1, name = 'Test'): ExamGrade => ({ id: `e${++id}`, subject, exam: name, date, score, weighting, classAverage: 4.5, schoolId: 's1' });
@@ -173,6 +173,27 @@ describe('buildGradeGroups', () => {
     const groups = buildGradeGroups([exam('Neues Fach', '2026-09-03', 5, 1, 'BM23d - Test'), exam('Modul 210 - Cloud IN2023-1A', '2026-09-03', 6)], reports, bbb);
     expect(groups.find((g) => g.label === 'BM23d')?.semesters.at(-1)?.subjects.map((s) => s.name)).toEqual(['Neues Fach']);
     expect(groups.find((g) => g.label === 'IN23a')?.semesters.at(-1)?.subjects.map((s) => s.name)).toEqual(['210 Cloud']);
+  });
+
+  it('files a grade under the class of its course before anything else', () => {
+    const reports = [report('BW23a', 2025, 1, { Deutsch: 5 }), report('IN23a', 2025, 1, { Englisch: 5 })];
+    const graded = (subject: string, classNames: string[]) => ({ ...exam(subject, '2026-09-03', 5), classNames });
+    const groups = buildGradeGroups([graded('Technik und Umwelt', ['BW23a']), graded('Englisch', ['BW23a'])], reports, bbb);
+    expect(groups.find((g) => g.label === 'BW23a')?.semesters.at(-1)?.subjects.map((s) => s.name).sort()).toEqual(['Englisch', 'Technik und Umwelt']);
+  });
+
+  it('matches course classes exactly, from lists, or by a changed letter', () => {
+    const groups = new Map([
+      ['bm', [report('BM24f', 2025, 1, {})]],
+      ['in', [report('IN23a', 2025, 1, {}), report('IN23d', 2025, 2, {})]],
+      ['bh', [report('bh_bmlt25b', 2025, 1, {})]],
+    ]);
+    expect(groupOfClasses(['BM24e'], groups)).toBe('bm');
+    expect(groupOfClasses(['IN23a', 'IB23b', 'IN23c'], groups)).toBe('in');
+    expect(groupOfClasses(['BH_BMLT25A'], groups)).toBe('bh');
+    expect(groupOfClasses(['IN23z'], groups)).toBe('in');
+    expect(groupOfClasses(['XY99a'], groups)).toBeNull();
+    expect(groupOfClasses([], groups)).toBeNull();
   });
 
   it('shows what cannot be placed as other subjects', () => {

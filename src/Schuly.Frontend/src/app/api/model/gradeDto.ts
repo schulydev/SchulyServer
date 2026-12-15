@@ -15,5 +15,6 @@ export interface GradeDto {
     weighting?: number;
     examId?: string;
     schoolUserId?: string;
+    classNames?: Array<string>;
 }
 
