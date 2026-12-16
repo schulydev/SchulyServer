@@ -1,0 +1,14 @@
+# The Moodle sites users may link. Only these are offered and contacted.
+# SignIn: Microsoft for a site whose login is Microsoft (signs in with the user's linked Microsoft account through SchulyMicrosoft), Password for a Moodle login form.
+Moodle:
+  Instances: []
+  #  - Url: https://lms.example.ch
+  #    Name: School LMS
+  #    SignIn: Microsoft
+  #  - Url: https://moodle.example.ch
+  #    Name: School Moodle
+  #    SignIn: Password
+
+MicrosoftApi:
+  BaseUrl: http://schulymicrosoft:8010
+  # The service key comes from SCHULY_PLUGIN_MOODLE_MicrosoftApi__ServiceKey in backend.env.

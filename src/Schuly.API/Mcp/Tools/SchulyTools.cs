@@ -40,7 +40,7 @@ namespace Schuly.API.Mcp.Tools
         }
 
         [McpServerTool(Name = "list_school_accounts", Title = "List school accounts", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-        [Description("Lists the accounts the user connected to Schuly: school profiles, linked Microsoft 365 accounts (account_id for the mail, Teams, Drive and OneNote tools) and Schulnetz (Schulware) accounts (account_id for the absence report tools).")]
+        [Description("Lists the accounts the user connected to Schuly: school profiles, linked Microsoft 365 accounts (account_id for the mail, Teams, Drive and OneNote tools) Schulnetz (Schulware) accounts (account_id for the absence report tools) and Moodle accounts (account_id for the Moodle tools).")]
         [McpAccess(McpArea.SchoolAccounts, McpAccessLevel.Read)]
         public async Task<string> ListSchoolAccounts(CancellationToken ct)
         {
@@ -49,6 +49,7 @@ namespace Schuly.API.Mcp.Tools
             var linked = Unwrap(await mediator.Send(new GetMyLinkedAccountsQuery(null), ct));
             var schulware = await plugins.GetAsync("/api/plugins/schulware/accounts", ct);
             var odaorg = await plugins.GetAsync("/api/plugins/odaorg/accounts", ct);
+            var moodle = await plugins.GetAsync("/api/plugins/moodle/accounts", ct);
 
             return Serialize(new
             {
@@ -58,6 +59,7 @@ namespace Schuly.API.Mcp.Tools
                     .Select(a => new { accountId = a.Id, a.Provider, a.Email, a.DisplayName }),
                 schulnetzAccounts = schulware.IsSuccess ? Items(schulware.Json()).Select(a => new { accountId = Str(a, "id"), displayName = Str(a, "displayName"), schulnetzUrl = Str(a, "schulnetzBaseUrl"), schoolUserId = Str(a, "schoolUserId") }).ToList() : null,
                 odaorgAccounts = odaorg.IsSuccess ? Items(odaorg.Json()).Select(a => Clean(a)).ToList() : null,
+                moodleAccounts = moodle.IsSuccess ? Items(moodle.Json()).Select(a => new { accountId = Str(a, "id"), site = Str(a, "site"), title = Str(a, "title"), name = Str(a, "fullName"), schoolUserId = Str(a, "schoolUserId"), status = Str(a, "status") }).ToList() : null,
             });
         }
 

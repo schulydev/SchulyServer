@@ -102,7 +102,8 @@ namespace Schuly.API.Mcp
                 .AddAuthorizationFilters()
                 .WithTools<SchulyTools>()
                 .WithTools<SchulnetzTools>()
-                .WithTools<MicrosoftTools>();
+                .WithTools<MicrosoftTools>()
+                .WithTools<MoodleTools>();
 
             return services;
         }
