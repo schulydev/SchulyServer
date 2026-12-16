@@ -191,6 +191,10 @@ namespace Schuly.Infrastructure
                     .WithMany(c => c.Exams)
                     .HasForeignKey(e => e.ClassId)
                     .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasMany(e => e.ReportedTo)
+                    .WithMany()
+                    .UsingEntity("ExamReportedTo");
             });
 
             modelBuilder.Entity<Class>(entity =>

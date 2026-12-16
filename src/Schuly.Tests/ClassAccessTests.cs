@@ -24,9 +24,12 @@ namespace Schuly.Tests
             alice.Absences.Add(new Absence { Reason = "a", Type = default, From = default, Until = default, SchoolUserId = alice.Id });
             bob.Absences.Add(new Absence { Reason = "b", Type = default, From = default, Until = default, SchoolUserId = bob.Id });
 
+            var bobsOnly = new Exam { Name = "Bob's exam", Type = default, Class = classA };
+            bobsOnly.Grades.Add(new Grade { Score = 4, Weighting = 1, SchoolUserId = bob.Id });
+
             using var ctx = TestDb.NewContext(db);
             ctx.Classes.AddRange(classA, classB);
-            ctx.Exams.Add(exam);
+            ctx.Exams.AddRange(exam, bobsOnly);
             ctx.SaveChanges();
             return (alice.Id, classA.Id, classB.Id);
         }
@@ -45,6 +48,7 @@ namespace Schuly.Tests
             var dto = result.Value!.Single();
             await Assert.That(dto.Students.Sum(s => s.Grades.Count)).IsEqualTo(1);
             await Assert.That(dto.Students.Sum(s => s.Absences.Count)).IsEqualTo(1);
+            await Assert.That(dto.Exams.Select(e => e.Name).ToList()).IsEquivalentTo(["E1"]);
             await Assert.That(dto.Exams.Sum(e => e.Grades.Count)).IsEqualTo(1);
         }
 

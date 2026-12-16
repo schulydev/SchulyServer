@@ -177,7 +177,7 @@ namespace Schuly.Infrastructure.Plugins
             var student = await OwnedStudentAsync(schoolUserId, cancellationToken, withClasses: true);
             var classes = await db.Classes.Where(c => c.SchoolId == student.SchoolId).ToDictionaryAsync(c => c.Name, StringComparer.Ordinal, cancellationToken);
             var classIds = classes.Values.Select(c => c.Id).ToList();
-            var existing = (await db.Exams.Where(e => classIds.Contains(e.ClassId)).ToListAsync(cancellationToken))
+            var existing = (await db.Exams.Include(e => e.ReportedTo.Where(su => su.Id == schoolUserId)).Where(e => classIds.Contains(e.ClassId)).ToListAsync(cancellationToken))
                 .ToDictionary(e => (e.ClassId, e.Name));
             var added = new Dictionary<(Class, string), Exam>();
             var updated = 0;
@@ -204,6 +204,8 @@ namespace Schuly.Infrastructure.Plugins
                 }
 
                 exam!.Date = record.Date;
+                if (!exam.ReportedTo.Contains(student))
+                    exam.ReportedTo.Add(student);
                 if (record.Description is { } description)
                     exam.Description = Clip(description, 1000);
                 if (record.ClassAverage is { } classAverage)

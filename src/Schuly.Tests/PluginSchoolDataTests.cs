@@ -271,6 +271,7 @@ namespace Schuly.Tests
             await Assert.That(exam.Description).IsEqualTo("Kapitel 4");
             await Assert.That(exam.ReportedClassAverage).IsEqualTo(4.6m);
             await Assert.That(await ctx.Grades.CountAsync(g => g.ExamId == exam.Id)).IsEqualTo(1);
+            await Assert.That((await ctx.Exams.Include(e => e.ReportedTo).SingleAsync()).ReportedTo.Select(su => su.Id).ToList()).IsEquivalentTo([studentId]);
             var student = await ctx.SchoolUsers.Include(su => su.Classes).SingleAsync(su => su.Id == studentId);
             await Assert.That(student.Classes.Single().Name).IsEqualTo("Mathematik");
         }

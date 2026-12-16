@@ -9,7 +9,7 @@ namespace Schuly.Application.Queries.Exam
             return exams
                 .AsNoTracking()
                 .Include(e => e.Class)
-                .Where(e => e.Class!.Students.Any(su => myIds.Contains(su.Id)))
+                .Where(e => e.Grades.Any(g => myIds.Contains(g.SchoolUserId)) || e.ReportedTo.Any(su => myIds.Contains(su.Id)))
                 .Include(e => e.Grades.Where(g => myIds.Contains(g.SchoolUserId)));
         }
     }
