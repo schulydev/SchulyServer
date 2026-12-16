@@ -11,7 +11,7 @@ namespace Schuly.Application.Queries.Class
                 .Include(c => c.Students.Where(s => mySchoolUserIds.Contains(s.Id)))
                     .ThenInclude(s => s.Grades)
                 .Include(c => c.Agenda.Where(a => a.SchoolUserId != null && mySchoolUserIds.Contains(a.SchoolUserId.Value)))
-                .Include(c => c.Exams)
+                .Include(c => c.Exams.Where(e => e.Grades.Any(g => mySchoolUserIds.Contains(g.SchoolUserId)) || e.ReportedTo.Any(su => mySchoolUserIds.Contains(su.Id))))
                     .ThenInclude(e => e.Grades.Where(g => mySchoolUserIds.Contains(g.SchoolUserId)));
     }
 }

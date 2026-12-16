@@ -53,6 +53,21 @@ namespace Schuly.Infrastructure.Migrations
                     b.ToTable("ClassTeacher");
                 });
 
+            modelBuilder.Entity("ExamReportedTo", b =>
+                {
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReportedToId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ExamId", "ReportedToId");
+
+                    b.HasIndex("ReportedToId");
+
+                    b.ToTable("ExamReportedTo");
+                });
+
             modelBuilder.Entity("Schuly.Domain.Absence", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2518,6 +2533,21 @@ namespace Schuly.Infrastructure.Migrations
                     b.HasOne("Schuly.Domain.Teacher", null)
                         .WithMany()
                         .HasForeignKey("TeachersId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ExamReportedTo", b =>
+                {
+                    b.HasOne("Schuly.Domain.Exam", null)
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Schuly.Domain.SchoolUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedToId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

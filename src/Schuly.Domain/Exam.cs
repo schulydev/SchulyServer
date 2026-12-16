@@ -14,5 +14,6 @@ namespace Schuly.Domain
         public Guid ClassId { get; set; }
         public Class? Class { get; set; }
         public ICollection<Grade> Grades { get; set; } = [];
+        public ICollection<SchoolUser> ReportedTo { get; set; } = [];
     }
 }

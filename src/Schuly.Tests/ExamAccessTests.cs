@@ -24,9 +24,15 @@ namespace Schuly.Tests
             var exam2 = new Exam { Name = "Exam 2", Type = default, Class = class2 };
             exam2.Grades.Add(new Grade { Score = 3.0m, Weighting = 1, SchoolUserId = bob.Id });
 
+            var carolsOnly = new Exam { Name = "Carol's exam", Type = default, Class = class1 };
+            carolsOnly.Grades.Add(new Grade { Score = 4.5m, Weighting = 1, SchoolUserId = carol.Id });
+
+            var upcoming = new Exam { Name = "Upcoming", Type = default, Class = class1, ReportedTo = { alice } };
+            var carolsUpcoming = new Exam { Name = "Carol's upcoming", Type = default, Class = class1, ReportedTo = { carol } };
+
             using var ctx = TestDb.NewContext(dbName);
             ctx.Classes.AddRange(class1, class2);
-            ctx.Exams.AddRange(exam1, exam2);
+            ctx.Exams.AddRange(exam1, exam2, carolsOnly, upcoming, carolsUpcoming);
             ctx.SaveChanges();
             return alice.Id;
         }
@@ -41,7 +47,20 @@ namespace Schuly.Tests
             var result = await handler.Handle(new GetExamsQuery(), CancellationToken.None);
 
             await Assert.That(result.IsSuccess).IsTrue();
-            await Assert.That(result.Value!.Count).IsEqualTo(1);
+            await Assert.That(result.Value!.Select(e => e.Name).Order().ToList()).IsEquivalentTo(["Exam 1", "Upcoming"]);
+        }
+
+        [Test]
+        public async Task Student_does_not_see_a_classmates_exam_by_id()
+        {
+            const string db = nameof(Student_does_not_see_a_classmates_exam_by_id);
+            var aliceId = Seed(db);
+            using var ctx = TestDb.NewContext(db);
+            var carols = ctx.Exams.Single(e => e.Name == "Carol's exam");
+
+            var result = await new GetExamQueryHandler(ctx, new FakeUserService(aliceId)).Handle(new GetExamQuery(carols.Id), CancellationToken.None);
+
+            await Assert.That(result.IsSuccess).IsFalse();
         }
 
         [Test]
@@ -53,7 +72,7 @@ namespace Schuly.Tests
             var handler = new GetExamsQueryHandler(ctx, new FakeUserService(aliceId));
             var result = await handler.Handle(new GetExamsQuery(), CancellationToken.None);
 
-            var exam = result.Value!.Single();
+            var exam = result.Value!.Single(e => e.Name == "Exam 1");
             await Assert.That(exam.Grades.Count).IsEqualTo(1);
         }
 
