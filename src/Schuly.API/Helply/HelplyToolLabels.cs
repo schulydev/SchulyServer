@@ -64,6 +64,10 @@ namespace Schuly.API.Helply
             ["list_calendar_events"] = ("Checking your calendar", "Checked your calendar"),
             ["list_reported_absences"] = ("Checking your reported absences", "Checked your reported absences"),
             ["list_absence_reasons"] = ("Checking the absence reasons", "Checked the absence reasons"),
+            ["list_moodle_courses"] = ("Looking up your Moodle courses", "Looked up your Moodle courses"),
+            ["get_moodle_course_contents"] = ("Opening a Moodle course", "Opened a Moodle course"),
+            ["list_moodle_assignments"] = ("Checking your Moodle assignments", "Checked your Moodle assignments"),
+            ["list_moodle_deadlines"] = ("Checking your Moodle deadlines", "Checked your Moodle deadlines"),
             ["report_absence"] = ("Reporting an absence", "Reported an absence"),
             ["withdraw_absence_report"] = ("Withdrawing an absence report", "Withdrew an absence report"),
         };

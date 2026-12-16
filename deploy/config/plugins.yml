@@ -7,3 +7,5 @@ plugins:
     version: latest
   - name: Schuly.Plugin.OdaOrg
     version: latest
+  - name: Schuly.Plugin.Moodle
+    version: latest
